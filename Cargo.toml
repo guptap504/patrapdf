@@ -31,7 +31,7 @@ fontdb = "0.23"
 rustybuzz = "0.20"
 subsetter = "0.2.6"
 unicode-bidi = "0.3"
-getrandom = "0.3"
+getrandom = "0.4"
 arboard = { version = "3.7.0", default-features = false }
 # The window a system dialog is shown on, as the system knows it. GPUI already uses this crate.
 raw-window-handle = "0.6"
