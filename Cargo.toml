@@ -47,7 +47,7 @@ objc = "0.2.7"
 # The print dialog, and what goes to the printer chosen in it. GPUI already
 # uses this version of the crate: these are a few more of its modules.
 [target.'cfg(target_os = "windows")'.dependencies]
-windows = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Storage_Xps", "Win32_UI_Controls_Dialogs"] }
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Storage_Xps", "Win32_UI_Controls_Dialogs"] }
 
 # The desktop's print dialog, through its portal. GPUI already uses this
 # version of the crate, set up the same way, for the Open and Save dialogs.
