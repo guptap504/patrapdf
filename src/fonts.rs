@@ -76,6 +76,107 @@ const PREFERRED: &[&str] = if cfg!(target_os = "macos") {
     ]
 };
 
+/// The writing a font of a PDF is for, where the file says: the character
+/// collections PDF has for Chinese, Japanese and Korean.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Cjk {
+    Simplified,
+    Traditional,
+    Japanese,
+    Korean,
+}
+
+impl Cjk {
+    /// Font families with this writing, the likeliest to be installed first:
+    /// with serifs (Song, Ming, Mincho, Batang), and without.
+    fn families(self) -> [&'static [&'static str]; 2] {
+        match self {
+            Self::Simplified => [
+                &["Songti SC", "STSong", "SimSun", "NSimSun", "Noto Serif CJK SC", "Source Han Serif SC", "AR PL UMing CN"],
+                &[
+                    "PingFang SC",
+                    "Heiti SC",
+                    "STHeiti",
+                    "Hiragino Sans GB",
+                    "Microsoft YaHei",
+                    "SimHei",
+                    "Noto Sans CJK SC",
+                    "Source Han Sans SC",
+                    "WenQuanYi Micro Hei",
+                    "WenQuanYi Zen Hei",
+                    "Droid Sans Fallback",
+                ],
+            ],
+            Self::Traditional => [
+                &["Songti TC", "LiSong Pro", "PMingLiU", "MingLiU", "Noto Serif CJK TC", "Source Han Serif TC", "AR PL UMing TW"],
+                &[
+                    "PingFang TC",
+                    "Heiti TC",
+                    "Microsoft JhengHei",
+                    "Noto Sans CJK TC",
+                    "Source Han Sans TC",
+                    "WenQuanYi Micro Hei",
+                    "Droid Sans Fallback",
+                ],
+            ],
+            Self::Japanese => [
+                &["Hiragino Mincho ProN", "Yu Mincho", "MS Mincho", "MS PMincho", "Noto Serif CJK JP", "Source Han Serif", "IPAexMincho", "IPAMincho"],
+                &[
+                    "Hiragino Sans",
+                    "Hiragino Kaku Gothic ProN",
+                    "Yu Gothic",
+                    "Meiryo",
+                    "MS Gothic",
+                    "MS PGothic",
+                    "Noto Sans CJK JP",
+                    "Source Han Sans",
+                    "IPAexGothic",
+                    "IPAGothic",
+                    "TakaoGothic",
+                    "VL Gothic",
+                ],
+            ],
+            Self::Korean => [
+                &["AppleMyungjo", "Batang", "Noto Serif CJK KR", "Source Han Serif K", "NanumMyeongjo", "UnBatang"],
+                &["Apple SD Gothic Neo", "Malgun Gothic", "Gulim", "Dotum", "Noto Sans CJK KR", "Source Han Sans K", "NanumGothic", "UnDotum"],
+            ],
+        }
+    }
+
+    /// A character only a font with this writing has.
+    fn sample(self) -> char {
+        match self {
+            Self::Simplified => '这',
+            Self::Traditional => '這',
+            Self::Japanese => 'あ',
+            Self::Korean => '한',
+        }
+    }
+}
+
+/// A font a PDF names without carrying it: what the file says about it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Named {
+    /// Its name: a PostScript name ("Arial-BoldMT"), or a family, perhaps
+    /// with a style after a comma ("Arial,Bold").
+    pub name: Option<String>,
+    /// Its family, where the file gives it apart from the name.
+    pub family: Option<String>,
+    pub bold: bool,
+    pub italic: bool,
+    pub serif: bool,
+    pub cjk: Option<Cjk>,
+}
+
+/// A font file (kept mapped), and which of its faces is meant.
+pub type FaceData = (Arc<dyn AsRef<[u8]> + Send + Sync>, u32);
+
+/// A font's name as it is compared: its letters and digits, in lower case.
+/// ("Times New Roman", "TimesNewRoman" and "times-new-roman" are one name.)
+fn squash(name: &str) -> String {
+    name.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+}
+
 /// The installed fonts usable in PDFs, in order of preference.
 pub struct FontBook {
     /// Locked only to look a face up, never while its data is being read.
@@ -87,6 +188,8 @@ pub struct FontBook {
     /// Lines laid out before, regular and bold. The editor measures the same
     /// text on every frame, and the writer draws the lines it measured.
     lines: Mutex<[HashMap<String, Arc<Line>>; 2]>,
+    /// The face found for each font a document named (`None`: there is none).
+    stand_ins: Mutex<HashMap<Named, Option<ID>>>,
 }
 
 /// The line cache is emptied when it gets to this many lines.
@@ -140,7 +243,67 @@ impl FontBook {
             order,
             choices: Mutex::new(HashMap::new()),
             lines: Mutex::default(),
+            stand_ins: Mutex::default(),
         }
+    }
+
+    /// An installed font to show a document's text in, for a font the
+    /// document names but doesn't carry: that very font where it is
+    /// installed, and for Chinese, Japanese or Korean text a font that has
+    /// it. `None` for anything else: the renderer has its own stand-ins for
+    /// Latin text, but none with those characters.
+    ///
+    /// The font is only drawn with, never written to a file, so one that
+    /// may not be embedded will do as well.
+    pub fn stand_in(&self, wanted: &Named) -> Option<FaceData> {
+        let known = self.stand_ins.lock().ok().and_then(|found| found.get(wanted).copied());
+        let id = known.unwrap_or_else(|| {
+            let id = self.named(wanted).or_else(|| self.with_writing(wanted));
+            if let Ok(mut found) = self.stand_ins.lock() {
+                found.insert(wanted.clone(), id);
+            }
+            id
+        })?;
+        // SAFETY: as in `with_face`: the file is mapped read-only and kept.
+        unsafe { self.db.lock().ok()?.make_shared_face_data(id) }
+    }
+
+    /// The installed face with the name a document gives, in the nearest style.
+    fn named(&self, wanted: &Named) -> Option<ID> {
+        let name = wanted.name.as_deref().unwrap_or_default();
+        let style = name.to_lowercase();
+        let weight = if wanted.bold || style.contains("bold") { 700 } else { 400 };
+        let italic = wanted.italic || style.contains("italic") || style.contains("oblique");
+        let rank = |f: &FaceInfo| ((f.style != Style::Normal) != italic, f.weight.0.abs_diff(weight));
+        let db = self.db.lock().ok()?;
+        let whole = Some(squash(name)).filter(|name| !name.is_empty());
+        let by_name = whole.and_then(|whole| db.faces().filter(|f| squash(&f.post_script_name) == whole).min_by_key(|f| rank(f)));
+        // "Arial,Bold": the family, and its style after a comma.
+        let families = [name.split(',').next(), wanted.family.as_deref()];
+        let by_family = || {
+            families.into_iter().flatten().map(squash).filter(|family| !family.is_empty()).find_map(|family| {
+                let in_family = |f: &&FaceInfo| f.families.iter().any(|(name, _)| squash(name) == family);
+                db.faces().filter(in_family).min_by_key(|f| rank(f))
+            })
+        };
+        by_name.or_else(by_family).map(|f| f.id)
+    }
+
+    /// An installed face that has the writing a document's font is for.
+    fn with_writing(&self, wanted: &Named) -> Option<ID> {
+        let writing = wanted.cjk?;
+        let weight = if wanted.bold { 700 } else { 400 };
+        let rank = |f: &FaceInfo| ((f.style != Style::Normal) != wanted.italic, f.weight.0.abs_diff(weight));
+        let [serif, sans] = writing.families();
+        let families = if wanted.serif { [serif, sans] } else { [sans, serif] };
+        let known = self.db.lock().ok().and_then(|db| {
+            families.into_iter().flatten().find_map(|family| {
+                let in_family = |f: &&FaceInfo| f.families.iter().any(|(name, _)| name.eq_ignore_ascii_case(family));
+                db.faces().filter(in_family).min_by_key(|f| rank(f)).map(|f| f.id)
+            })
+        });
+        // None of those: whichever font text typed in that writing would get.
+        known.or_else(|| self.choose(writing.sample(), wanted.bold))
     }
 
     /// The preferred face that has a glyph for `c`.
@@ -593,6 +756,55 @@ mod tests {
         } else {
             eprintln!("skipping: no installed font has {:?}", line.missing);
             None
+        }
+    }
+
+    #[test]
+    fn a_font_a_document_names_is_found_among_the_installed_ones() {
+        let book = FontBook::system();
+        let installed = book.db.lock().unwrap().faces().find_map(|face| {
+            let family = face.families.first()?.0.clone();
+            (!squash(&face.post_script_name).is_empty() && !squash(&family).is_empty()).then(|| (face.post_script_name.clone(), family))
+        });
+        let Some((name, family)) = installed else {
+            eprintln!("skipping: no fonts are installed");
+            return;
+        };
+        let post_script_name = |id: ID| book.db.lock().unwrap().face(id).map(|face| squash(&face.post_script_name));
+        let families = |id: ID| book.db.lock().unwrap().face(id).map(|face| face.families.iter().map(|(name, _)| squash(name)).collect::<Vec<_>>());
+
+        // By its own name, however a file spells it.
+        for spelling in [name.clone(), name.to_uppercase(), name.replace('-', " ")] {
+            let found = book.named(&Named { name: Some(spelling.clone()), ..Named::default() }).expect(&spelling);
+            assert_eq!(post_script_name(found), Some(squash(&name)), "{spelling}");
+        }
+        // By its family, with a style after a comma.
+        let found = book.named(&Named { name: Some(format!("{family},Bold")), ..Named::default() }).expect(&family);
+        assert!(families(found).unwrap().contains(&squash(&family)), "{family}");
+        let found = book.named(&Named { name: Some("NoSuchFont-Regular".into()), family: Some(family.clone()), ..Named::default() });
+        assert!(families(found.expect(&family)).unwrap().contains(&squash(&family)), "{family}");
+        // The font itself, to draw with.
+        assert!(book.stand_in(&Named { name: Some(name), ..Named::default() }).is_some());
+
+        // A name nobody has: nothing, and the renderer's own stand-in is used.
+        assert!(book.stand_in(&Named { name: Some("NoSuchFont-Regular".into()), bold: true, ..Named::default() }).is_none());
+        assert!(book.stand_in(&Named::default()).is_none());
+    }
+
+    #[test]
+    fn a_font_for_chinese_japanese_or_korean_stands_in_with_one_that_has_it() {
+        let book = FontBook::system();
+        for writing in [Cjk::Simplified, Cjk::Traditional, Cjk::Japanese, Cjk::Korean] {
+            for serif in [false, true] {
+                let wanted = Named { name: Some("NoSuchFont-Regular".into()), serif, cjk: Some(writing), ..Named::default() };
+                match book.with_writing(&wanted) {
+                    Some(id) => {
+                        assert!(book.covers(id, writing.sample()), "{writing:?}: the font has its characters");
+                        assert!(book.stand_in(&wanted).is_some());
+                    }
+                    None => eprintln!("skipping {writing:?}: no installed font has it"),
+                }
+            }
         }
     }
 

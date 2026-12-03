@@ -6,6 +6,8 @@ use std::sync::{Arc, OnceLock};
 
 use anyhow::{Context as _, Result, anyhow, bail};
 use hayro::hayro_interpret::InterpreterSettings;
+use hayro::hayro_interpret::font::{FallbackFontQuery, FontQuery};
+use hayro::hayro_interpret::hayro_cmap::CidFamily;
 use hayro::hayro_interpret::util::TransformExt;
 use hayro::hayro_syntax::{DecryptionError, LoadPdfError, Pdf};
 use hayro::kurbo::Affine;
@@ -13,7 +15,7 @@ use hayro::vello_cpu::color::palette::css::{TRANSPARENT, WHITE};
 use hayro::{PixmapSettings, RenderCache, RenderSettings};
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream, dictionary};
 
-use crate::fonts::{self, Embedder, FontBook};
+use crate::fonts::{self, Cjk, Embedder, FaceData, FontBook};
 use crate::forms::{self, Field, FieldKind, FieldValue, Widget};
 use crate::model::{Item, ItemKind, LINE_HEIGHT, PageGeom, RedactFill, TextMetrics, Watermark};
 use crate::scan::{self, Fix, Look};
@@ -195,20 +197,48 @@ fn load_inner(bytes: Vec<u8>, password: Option<&str>, hide_fields: bool) -> Resu
     let bytes = Arc::new(bytes);
     // The file as lopdf reads it, once that has been needed.
     let mut parsed: Option<Document> = None;
+    // Work on a decrypted copy from here on: the renderer and the writer
+    // both see the same plain file. (lopdf takes the owner password too.)
+    let unlocked = |password: &str| -> Result<(Document, Arc<Vec<u8>>, Pdf)> {
+        let (doc, plain) = decrypt(&bytes, password)?;
+        let plain = Arc::new(plain);
+        let pdf = Pdf::new(plain.clone()).map_err(|e| anyhow!("could not read the decrypted PDF: {e:?}"))?;
+        Ok((doc, plain, pdf))
+    };
     let (bytes, pdf, password) = match Pdf::new(bytes.clone()) {
-        Ok(pdf) => (bytes, pdf, None),
+        Ok(pdf) => match names_brotli(&bytes).then(|| rewritten(&bytes)).flatten() {
+            Some((doc, plain, pdf)) => {
+                parsed = Some(doc);
+                (plain, pdf, None)
+            }
+            None => (bytes.clone(), pdf, None),
+        },
         Err(LoadPdfError::Decryption(DecryptionError::PasswordProtected)) => {
             let Some(password) = password else { return Err(PasswordError::Required.into()) };
-            // Work on a decrypted copy from here on: the renderer and the writer
-            // both see the same plain file. (lopdf takes the owner password too.)
-            let (doc, plain) = decrypt(&bytes, password)?;
+            let (doc, plain, pdf) = unlocked(password)?;
             parsed = Some(doc);
-            let plain = Arc::new(plain);
-            let pdf = Pdf::new(plain.clone()).map_err(|e| anyhow!("could not read the decrypted PDF: {e:?}"))?;
             (plain, pdf, Some(password.to_string()))
         }
         Err(LoadPdfError::Decryption(e)) => bail!("this PDF's encryption isn't supported ({e:?})"),
-        Err(e) => bail!("could not read PDF: {e:?}"),
+        // The renderer says the same of a protected file whose table of
+        // contents it had to rebuild: that one opens with its password too.
+        Err(_) if is_protected(&bytes) => {
+            let (doc, plain, pdf) = match password {
+                Some(password) => unlocked(password)?,
+                // Protected against changes only, it opens without one.
+                None => unlocked("").map_err(|_| PasswordError::Required)?,
+            };
+            parsed = Some(doc);
+            (plain, pdf, password.map(str::to_string))
+        }
+        // What the renderer can't read at all, lopdf may: then the file as lopdf writes it is read.
+        Err(e) => match rewritten(&bytes) {
+            Some((doc, plain, pdf)) => {
+                parsed = Some(doc);
+                (plain, pdf, None)
+            }
+            None => bail!("could not read PDF: {e:?}"),
+        },
     };
     let pages: Vec<PageGeom> = pdf
         .pages()
@@ -231,7 +261,7 @@ fn load_inner(bytes: Vec<u8>, password: Option<&str>, hide_fields: bool) -> Resu
     if has_form(&pdf) {
         let doc = match parsed.take() {
             Some(doc) => doc,
-            None => Document::load_mem(&bytes).context("lopdf could not parse the PDF")?,
+            None => read_document(&bytes, None).context("lopdf could not parse the PDF")?,
         };
         form = forms::read(&doc, &pages);
         if hide_fields && !form.is_empty() {
@@ -273,10 +303,146 @@ fn has_form(pdf: &Pdf) -> bool {
         .is_some_and(|fields| fields.iter::<hayro::hayro_syntax::object::Object>().next().is_some())
 }
 
+/// The file as lopdf reads it, unlocked with `password` if it is given one.
+///
+/// lopdf only finds a file's protection where it is described in an object of
+/// its own. A file may as well describe it right in its trailer; lopdf then
+/// takes no password for it, and reads nothing from it without one. Such a
+/// file is read with the description moved (see [`protection_moved`]).
+fn read_document(bytes: &[u8], password: Option<&str>) -> lopdf::Result<Document> {
+    let read = |bytes: &[u8]| match password {
+        Some(password) => Document::load_mem_with_options(bytes, lopdf::LoadOptions::with_password(password)),
+        None => Document::load_mem(bytes),
+    };
+    let in_trailer = |doc: &Document| matches!(doc.trailer.get(b"Encrypt"), Ok(Object::Dictionary(_)));
+    match read(bytes) {
+        Ok(doc) if !in_trailer(&doc) => Ok(doc),
+        Err(e) if !matches!(e, lopdf::Error::InvalidPassword) => Err(e),
+        first => match protection_moved(bytes) {
+            Some(moved) => read(&moved),
+            None => first,
+        },
+    }
+}
+
+/// A file whose trailer describes its protection (an /Encrypt dictionary,
+/// not a reference to one), with that description in an object of its own:
+/// the file, and after it an update that adds the object and a trailer
+/// referring to it. `None` for any other file.
+fn protection_moved(bytes: &[u8]) -> Option<Vec<u8>> {
+    use std::io::Write;
+
+    let doc = Document::load_mem(bytes).ok()?;
+    let Ok(protection @ Object::Dictionary(_)) = doc.trailer.get(b"Encrypt") else { return None };
+    let id = doc.max_id.checked_add(1)?;
+    let mut trailer = doc.trailer.clone();
+    // What a trailer kept in a stream says of the stream itself.
+    for key in ["Type", "W", "Index", "Filter", "DecodeParms", "Length", "XRefStm"] {
+        trailer.remove(key.as_bytes());
+    }
+    trailer.set("Encrypt", Object::Reference((id, 0)));
+    trailer.set("Size", id as i64 + 1);
+    trailer.set("Prev", doc.xref_start as i64);
+
+    let mut out = bytes.to_vec();
+    out.push(b'\n');
+    let object_at = out.len();
+    writeln!(out, "{id} 0 obj").ok()?;
+    lopdf::Writer::write_object(&mut out, protection).ok()?;
+    out.extend_from_slice(b"\nendobj\n");
+    let table_at = out.len();
+    write!(out, "xref\n{id} 1\n{object_at:010} 00000 n \ntrailer\n").ok()?;
+    lopdf::Writer::write_object(&mut out, &Object::Dictionary(trailer)).ok()?;
+    write!(out, "\nstartxref\n{table_at}\n%%EOF\n").ok()?;
+    Some(out)
+}
+
+/// Whether a file says it is protected.
+fn is_protected(bytes: &[u8]) -> bool {
+    Document::load_mem(bytes).is_ok_and(|doc| doc.trailer.has(b"Encrypt"))
+}
+
+/// Whether a file names the Brotli way of packing its streams, which lopdf
+/// reads and the renderer does not. (A stream's own description is never
+/// packed or encrypted, so the name is there to be found.)
+fn names_brotli(bytes: &[u8]) -> bool {
+    const NAME: &[u8] = b"/BrotliDecode";
+    bytes.windows(NAME.len()).any(|window| window == NAME)
+}
+
+/// Pack the streams of `doc` that are packed with Brotli the usual way instead.
+fn unpack_brotli(doc: &mut Document) {
+    for object in doc.objects.values_mut() {
+        let Object::Stream(stream) = object else { continue };
+        if !stream.filters().is_ok_and(|filters| filters == [b"BrotliDecode".as_slice()]) {
+            continue;
+        }
+        // As Brotli left it: a predictor (in /DecodeParms) isn't undone yet.
+        let Ok(plain) = stream.decompressed_content() else { continue };
+        let parms = match stream.dict.get(b"DecodeParms").ok().cloned() {
+            Some(Object::Array(mut each)) if each.len() == 1 => each.pop(),
+            parms => parms,
+        };
+        stream.set_plain_content(plain);
+        let _ = stream.compress();
+        // A predictor is undone the same way for both ways of packing, but
+        // only for a stream that is packed: one too short to get shorter is
+        // wrapped as it is.
+        if let Some(parms) = parms {
+            if !stream.dict.has(b"Filter") {
+                let wrapped = zlib_stored(&stream.content);
+                stream.dict.set("Filter", "FlateDecode");
+                stream.set_content(wrapped);
+            }
+            stream.dict.set("DecodeParms", parms);
+        }
+    }
+}
+
+/// `plain` as a zlib stream that packs nothing: its bytes as they are, in
+/// "stored" blocks, between zlib's header and checksum.
+fn zlib_stored(plain: &[u8]) -> Vec<u8> {
+    let mut out = vec![0x78, 0x01];
+    let mut blocks = plain.chunks(u16::MAX as usize).peekable();
+    if blocks.peek().is_none() {
+        out.extend([1, 0, 0, 0xff, 0xff]);
+    }
+    while let Some(block) = blocks.next() {
+        let len = block.len() as u16;
+        out.push(blocks.peek().is_none() as u8);
+        out.extend(len.to_le_bytes());
+        out.extend((!len).to_le_bytes());
+        out.extend(block);
+    }
+    // Adler-32 of the plain bytes.
+    let (mut a, mut b) = (1u32, 0u32);
+    for &byte in plain {
+        a = (a + byte as u32) % 65521;
+        b = (b + a) % 65521;
+    }
+    out.extend((b << 16 | a).to_be_bytes());
+    out
+}
+
+/// A file as lopdf reads and writes it, for one the renderer can't read as
+/// it is (or not all of): the document, its bytes, and those as the renderer
+/// reads them. `None` if that is no better: lopdf can't read it, or the
+/// renderer finds no pages in what lopdf wrote.
+fn rewritten(bytes: &[u8]) -> Option<(Document, Arc<Vec<u8>>, Pdf)> {
+    let mut doc = Document::load_mem(bytes).ok()?;
+    if doc.trailer.has(b"Encrypt") {
+        return None;
+    }
+    unpack_brotli(&mut doc);
+    let plain = Arc::new(save_document(&mut doc, None).ok()?);
+    let pdf = Pdf::new(plain.clone()).ok()?;
+    (!pdf.pages().is_empty()).then_some((doc, plain, pdf))
+}
+
 /// The file decrypted with `password` (the user or the owner password): as a
 /// document, and as the bytes of that document.
 fn decrypt(bytes: &[u8], password: &str) -> Result<(Document, Vec<u8>)> {
-    let mut doc = Document::load_mem_with_options(bytes, lopdf::LoadOptions::with_password(password)).map_err(|e| match e {
+    let mut doc = read_document(bytes, Some(password)).map_err(|e| match e {
         lopdf::Error::InvalidPassword => anyhow::Error::from(PasswordError::Incorrect),
         e => anyhow!("could not decrypt the PDF: {e}"),
     })?;
@@ -286,6 +452,7 @@ fn decrypt(bytes: &[u8], password: &str) -> Result<(Document, Vec<u8>)> {
     }
     doc.trailer.remove(b"Encrypt");
     doc.encryption_state = None;
+    unpack_brotli(&mut doc);
     let plain = save_document(&mut doc, None)?;
     Ok((doc, plain))
 }
@@ -452,6 +619,48 @@ pub fn render_scale(width: f32, height: f32, scale: f32) -> f32 {
     scale.min((MAX_PAGE_PIXELS / (width * height)).sqrt()).min(MAX_PAGE_SIDE / width.max(height))
 }
 
+/// How pages are read, to draw them and to find their text. A font a file
+/// names but doesn't carry is looked for among the installed ones (see
+/// [`FontBook::stand_in`]) before the renderer's own stand-ins, which have
+/// Latin letters only: with those, Chinese, Japanese or Korean text set in
+/// such a font isn't drawn at all.
+///
+/// The installed fonts are found the first time one is wanted, which takes a
+/// while: pages are read in the background.
+pub fn interpreter_settings() -> InterpreterSettings {
+    static SETTINGS: OnceLock<InterpreterSettings> = OnceLock::new();
+    SETTINGS
+        .get_or_init(|| {
+            let settings = InterpreterSettings::default();
+            let own = settings.font_resolver.clone();
+            let font_resolver = Arc::new(move |query: &FontQuery| match query {
+                FontQuery::Fallback(font) => installed_font(font).or_else(|| own(query)),
+                _ => own(query),
+            });
+            InterpreterSettings { font_resolver, ..settings }
+        })
+        .clone()
+}
+
+/// The installed font to draw with in place of one a file doesn't carry.
+fn installed_font(font: &FallbackFontQuery) -> Option<FaceData> {
+    let cjk = font.character_collection.as_ref().and_then(|collection| match collection.family {
+        CidFamily::AdobeGB1 => Some(Cjk::Simplified),
+        CidFamily::AdobeCNS1 => Some(Cjk::Traditional),
+        CidFamily::AdobeJapan1 => Some(Cjk::Japanese),
+        CidFamily::AdobeKorea1 => Some(Cjk::Korean),
+        _ => None,
+    });
+    FontBook::system().stand_in(&fonts::Named {
+        name: font.post_script_name.clone().or_else(|| font.font_name.clone()),
+        family: font.font_family.clone(),
+        bold: font.is_bold || font.font_weight >= 600,
+        italic: font.is_italic,
+        serif: font.is_serif,
+        cjk,
+    })
+}
+
 fn render<'a>(pdf: &'a Pdf, cache: &RenderCache<'a>, index: usize, scale: f32, transparent: bool) -> Option<RenderedPage> {
     let page = pdf.pages().get(index)?;
     let (width, height) = page.render_dimensions();
@@ -459,7 +668,7 @@ fn render<'a>(pdf: &'a Pdf, cache: &RenderCache<'a>, index: usize, scale: f32, t
     let pixmap = hayro::render(
         page,
         cache,
-        &InterpreterSettings::default(),
+        &interpreter_settings(),
         &RenderSettings::default(),
         &PixmapSettings {
             x_scale: scale,
@@ -878,7 +1087,7 @@ impl PageResources {
 }
 
 fn open_document(bytes: &[u8]) -> Result<Document> {
-    let mut doc = Document::load_mem(bytes).context("lopdf could not parse the PDF")?;
+    let mut doc = read_document(bytes, None).context("lopdf could not parse the PDF")?;
     if doc.is_encrypted() {
         // Most "encrypted" forms only use an owner password; try the empty user password.
         doc.decrypt("").map_err(|_| anyhow!("this PDF is password protected"))?;
@@ -2296,6 +2505,192 @@ pub(crate) mod tests {
 
     fn password_error(result: Result<LoadedPdf>) -> Option<PasswordError> {
         result.err().and_then(|e| e.downcast_ref::<PasswordError>().copied())
+    }
+
+    /// An encrypted file as lopdf writes it, with its protection described
+    /// in the trailer itself rather than in an object the trailer refers to.
+    fn with_protection_in_trailer(bytes: &[u8]) -> Vec<u8> {
+        let doc = Document::load_mem(bytes).unwrap();
+        let (id, generation) = doc.trailer.get(b"Encrypt").unwrap().as_reference().unwrap();
+        let mut described = Vec::new();
+        lopdf::Writer::write_object(&mut described, doc.get_object((id, generation)).unwrap()).unwrap();
+        // The trailer comes after everything its table points to: nothing moves.
+        let reference = format!("/Encrypt {id} {generation} R").into_bytes();
+        let at = bytes.windows(reference.len()).rposition(|window| window == reference).unwrap();
+        [&bytes[..at], b"/Encrypt ", &described, &bytes[at + reference.len()..]].concat()
+    }
+
+    #[test]
+    fn protection_described_in_the_trailer_opens_with_its_password() {
+        let bytes = with_protection_in_trailer(&encrypted(&sample_pdf(), "open sesame", "owner secret"));
+        assert!(matches!(Document::load_mem(&bytes).unwrap().trailer.get(b"Encrypt"), Ok(Object::Dictionary(_))));
+        assert_eq!(password_error(load(bytes.clone())), Some(PasswordError::Required));
+        assert_eq!(password_error(load_with_password(bytes.clone(), Some("wrong"))), Some(PasswordError::Incorrect));
+        for password in ["open sesame", "owner secret"] {
+            let loaded = load_with_password(bytes.clone(), Some(password)).unwrap();
+            assert_eq!(loaded.pages.len(), 2);
+            assert_eq!(loaded.password.as_deref(), Some(password));
+            assert!(all_text(&loaded.bytes).contains("Page 1 - Name:"));
+            let page = render_page(&loaded.pdf, 0, 1.0).unwrap();
+            assert!(page.bgra.chunks_exact(4).filter(|p| p[0] < 100).count() > 200, "the page renders");
+        }
+    }
+
+    #[test]
+    fn a_protected_file_with_a_damaged_table_still_asks_for_its_password() {
+        // The table of where things are can't be found: "startxref" says nothing.
+        let damaged = |mut bytes: Vec<u8>| {
+            let at = bytes.windows(9).rposition(|window| window == b"startxref").unwrap();
+            bytes.truncate(at + 9);
+            bytes.extend(b"\n%%EOF\n");
+            bytes
+        };
+        let bytes = damaged(encrypted(&sample_pdf(), "open sesame", "owner secret"));
+        assert_eq!(password_error(load(bytes.clone())), Some(PasswordError::Required));
+        assert_eq!(password_error(load_with_password(bytes.clone(), Some("wrong"))), Some(PasswordError::Incorrect));
+        let loaded = load_with_password(bytes, Some("open sesame")).unwrap();
+        assert_eq!(loaded.pages.len(), 2);
+        assert_eq!(loaded.password.as_deref(), Some("open sesame"));
+        assert!(all_text(&loaded.bytes).contains("Page 1 - Name:"));
+
+        // Protected against changes only, it opens as it is.
+        let loaded = load(damaged(encrypted(&sample_pdf(), "", "owner secret"))).unwrap();
+        assert_eq!(loaded.pages.len(), 2);
+        assert!(all_text(&loaded.bytes).contains("Page 1 - Name:"));
+    }
+
+    /// The colour of a point of a drawn page (red, green, blue).
+    fn colour(page: &RenderedPage, x: u32, y: u32) -> [u8; 3] {
+        let at = ((y * page.width + x) * 4) as usize;
+        [page.bgra[at + 2], page.bgra[at + 1], page.bgra[at]]
+    }
+
+    #[test]
+    fn streams_packed_with_brotli_are_read() {
+        // As the `brotli` tool packs them. "0 0 1 rg 10 10 80 80 re f":
+        const SQUARE: [u8; 30] = [
+            0x8f, 0x0c, 0x80, 0x30, 0x20, 0x30, 0x20, 0x31, 0x20, 0x72, 0x67, 0x0a, 0x31, 0x30, 0x20, 0x31, 0x30, 0x20, 0x38, 0x30, 0x20, 0x38,
+            0x30, 0x20, 0x72, 0x65, 0x0a, 0x66, 0x0a, 0x03,
+        ];
+        // "q 100 0 0 100 50 50 cm /Im Do Q":
+        const PICTURE: [u8; 36] = [
+            0x8f, 0x0f, 0x80, 0x71, 0x20, 0x31, 0x30, 0x30, 0x20, 0x30, 0x20, 0x30, 0x20, 0x31, 0x30, 0x30, 0x20, 0x35, 0x30, 0x20, 0x35, 0x30,
+            0x20, 0x63, 0x6d, 0x20, 0x2f, 0x49, 0x6d, 0x20, 0x44, 0x6f, 0x20, 0x51, 0x0a, 0x03,
+        ];
+        // Two rows of two points (red, green; blue, yellow), the second row
+        // as its difference from the first (PNG's "up" predictor):
+        const POINTS: [u8; 17] = [0x1f, 0x0d, 0x00, 0xf8, 0xa7, 0x01, 0xfe, 0x05, 0x02, 0x96, 0x26, 0xb8, 0x44, 0x01, 0x3f, 0xe4, 0x13];
+
+        let mut doc = Document::with_version("2.0");
+        let pages_id = doc.new_object_id();
+        let brotli = |doc: &mut Document, packed: &[u8]| doc.add_object(Stream::new(dictionary! { "Filter" => "BrotliDecode" }, packed.to_vec()));
+        let square = brotli(&mut doc, &SQUARE);
+        let picture = brotli(&mut doc, &PICTURE);
+        let points = doc.add_object(Stream::new(
+            dictionary! {
+                "Type" => "XObject", "Subtype" => "Image", "Width" => 2, "Height" => 2,
+                "ColorSpace" => "DeviceRGB", "BitsPerComponent" => 8,
+                "Filter" => "BrotliDecode",
+                "DecodeParms" => dictionary! { "Predictor" => 12, "Colors" => 3, "BitsPerComponent" => 8, "Columns" => 2 },
+            },
+            POINTS.to_vec(),
+        ));
+        let kids: Vec<Object> = [square, picture]
+            .into_iter()
+            .map(|contents| doc.add_object(dictionary! { "Type" => "Page", "Parent" => pages_id, "Contents" => contents }).into())
+            .collect();
+        doc.objects.insert(
+            pages_id,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages",
+                "Kids" => kids,
+                "Count" => 2,
+                "MediaBox" => vec![0.into(), 0.into(), 200.into(), 200.into()],
+                "Resources" => dictionary! { "XObject" => dictionary! { "Im" => points } },
+            }),
+        );
+        let catalog = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
+        doc.trailer.set("Root", catalog);
+        let mut bytes = Vec::new();
+        doc.save_to(&mut bytes).unwrap();
+        assert!(names_brotli(&bytes));
+
+        let drawn_right = |pdf: &Pdf| {
+            let page = render_page(pdf, 0, 1.0).unwrap();
+            assert_eq!(colour(&page, 50, 150), [0, 0, 255], "the square is drawn");
+            assert_eq!(colour(&page, 150, 50), [255, 255, 255]);
+            // The picture, in the middle of its page: each quarter one colour.
+            let page = render_page(pdf, 1, 1.0).unwrap();
+            let quarters = [(75, 75), (125, 75), (75, 125), (125, 125)].map(|(x, y)| colour(&page, x, y));
+            assert_eq!(quarters, [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0]]);
+        };
+        let loaded = load(bytes).unwrap();
+        assert_eq!(loaded.pages.len(), 2);
+        drawn_right(&loaded.pdf);
+        // What is written from it is packed the usual way.
+        assert!(!names_brotli(&loaded.bytes));
+        let out = save(&loaded.bytes, &loaded.pages, &Edits { order: &[0, 1], ..Edits::default() }).unwrap().bytes;
+        assert!(!names_brotli(&out));
+        drawn_right(&load(out).unwrap().pdf);
+    }
+
+    #[test]
+    fn a_stored_zlib_stream_unpacks_to_what_went_in() {
+        for len in [0, 1, 300, 70_000] {
+            let plain: Vec<u8> = (0..len).map(|i| (i * 7 % 251) as u8).collect();
+            let stream = Stream::new(dictionary! { "Filter" => "FlateDecode" }, zlib_stored(&plain));
+            assert_eq!(stream.decompressed_content().unwrap(), plain, "{len} bytes");
+        }
+    }
+
+    #[test]
+    fn text_in_a_font_the_file_does_not_carry_is_drawn_in_an_installed_one() {
+        let wanted = fonts::Named { name: Some("NoSuchMincho-Regular".into()), serif: true, cjk: Some(Cjk::Japanese), ..Default::default() };
+        if FontBook::system().stand_in(&wanted).is_none() {
+            eprintln!("skipping: no installed font has Japanese");
+            return;
+        }
+        let mut doc = Document::with_version("1.7");
+        let pages_id = doc.new_object_id();
+        let descriptor = doc.add_object(dictionary! {
+            "Type" => "FontDescriptor", "FontName" => "NoSuchMincho-Regular", "Flags" => 6,
+            "FontBBox" => vec![0.into(), (-120).into(), 1000.into(), 880.into()],
+            "ItalicAngle" => 0, "Ascent" => 880, "Descent" => -120, "CapHeight" => 700, "StemV" => 80,
+        });
+        let descendant = doc.add_object(dictionary! {
+            "Type" => "Font", "Subtype" => "CIDFontType0", "BaseFont" => "NoSuchMincho-Regular",
+            "CIDSystemInfo" => dictionary! {
+                "Registry" => Object::string_literal("Adobe"), "Ordering" => Object::string_literal("Japan1"), "Supplement" => 2,
+            },
+            "FontDescriptor" => descriptor, "DW" => 1000,
+        });
+        let font = doc.add_object(dictionary! {
+            "Type" => "Font", "Subtype" => "Type0", "BaseFont" => "NoSuchMincho-Regular",
+            "Encoding" => "UniJIS-UCS2-H", "DescendantFonts" => vec![descendant.into()],
+        });
+        // "日本語のテキスト", two bytes a character.
+        let text: String = "日本語のテキスト".encode_utf16().map(|unit| format!("{unit:04X}")).collect();
+        let contents = doc.add_object(Stream::new(dictionary! {}, format!("BT /F1 40 Tf 40 100 Td <{text}> Tj ET").into_bytes()));
+        let page = doc.add_object(dictionary! { "Type" => "Page", "Parent" => pages_id, "Contents" => contents });
+        doc.objects.insert(
+            pages_id,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages",
+                "Kids" => vec![page.into()],
+                "Count" => 1,
+                "MediaBox" => vec![0.into(), 0.into(), 400.into(), 200.into()],
+                "Resources" => dictionary! { "Font" => dictionary! { "F1" => font } },
+            }),
+        );
+        let catalog = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
+        doc.trailer.set("Root", catalog);
+        let mut bytes = Vec::new();
+        doc.save_to(&mut bytes).unwrap();
+
+        let loaded = load(bytes).unwrap();
+        let page = render_page(&loaded.pdf, 0, 1.0).unwrap();
+        let dark = page.bgra.chunks_exact(4).filter(|p| p[0] < 100).count();
+        assert!(dark > 800, "eight characters at 40 points are drawn ({dark} dark points)");
     }
 
     #[test]

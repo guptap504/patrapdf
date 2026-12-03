@@ -32,6 +32,13 @@
     <mediatype>application/pdf</mediatype>
   </provides>
   <releases>
+    <release version="0.8.1" date="2026-12-03">
+      <description>
+        <p>Text in a font the PDF names but doesn't carry is drawn in that font where it is installed. Chinese, Japanese and Korean text set in such a font was left out; it is now drawn in an installed font that has it.</p>
+        <p>More protected PDFs open with their password: ones that were told "the password is incorrect" with the right one, and ones that could not be read at all.</p>
+        <p>PDFs packed with Brotli open.</p>
+      </description>
+    </release>
     <release version="0.8.0" date="2026-11-16">
       <description>
         <p>Print from the system's print dialog on Windows and Linux too. Where a Linux desktop has none, the finished PDF still opens in your PDF viewer.</p>

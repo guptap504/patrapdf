@@ -7,7 +7,7 @@ use std::ops::Range;
 use hayro::hayro_interpret::font::{Glyph, GlyphRun};
 use hayro::hayro_interpret::hayro_cmap::BfString;
 use hayro::hayro_interpret::{
-    BlendMode, ClipPath, Context, Device, DrawMode, DrawProps, Image, ImageDrawProps, InterpreterCache, InterpreterSettings, SoftMask,
+    BlendMode, ClipPath, Context, Device, DrawMode, DrawProps, Image, ImageDrawProps, InterpreterCache, SoftMask,
     TransformExt, interpret_page,
 };
 use hayro::hayro_syntax::Pdf;
@@ -183,7 +183,8 @@ fn read_page<'a>(pdf: &'a Pdf, cache: &InterpreterCache<'a>, index: usize, turns
             Rect::new(0., 0., width as f64, height as f64),
             cache,
             page.xref(),
-            InterpreterSettings::default(),
+            // As the page is drawn (see `pdf::interpreter_settings`).
+            crate::pdf::interpreter_settings(),
         );
         interpret_page(page, &mut context, &mut reader);
     }
