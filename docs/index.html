@@ -1,0 +1,828 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PatraPDF — Fill in, sign, redact &amp; straighten PDFs offline</title>
+  <meta name="description" content="A small, fast native desktop app (Rust + GPUI) for filling in, signing, redacting, straightening scans, and rearranging PDFs. Everything happens on your computer; nothing is uploaded.">
+  <meta name="theme-color" content="#f5f1e8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#121316" media="(prefers-color-scheme: dark)">
+
+  <!-- Canonical & OpenGraph -->
+  <link rel="canonical" href="https://guptap504.github.io/patrapdf/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="PatraPDF">
+  <meta property="og:title" content="PatraPDF — Local-first PDF forms, signatures, redaction &amp; scan clean-up">
+  <meta property="og:description" content="Fill in forms, place transparent-ink signatures, permanently redact sensitive text, and pull angled photos of pages square. Native Rust + GPUI for macOS, Windows, and Linux.">
+  <meta property="og:url" content="https://guptap504.github.io/patrapdf/">
+  <meta property="og:image" content="https://guptap504.github.io/patrapdf/fill-and-sign.png">
+  <meta property="og:image:width" content="1760">
+  <meta property="og:image:height" content="1277">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="PatraPDF — Fill in, sign, redact &amp; clean up PDFs on your own computer">
+  <meta name="twitter:description" content="A small desktop app in Rust + GPUI. Nothing is uploaded.">
+  <meta name="twitter:image" content="https://guptap504.github.io/patrapdf/fill-and-sign.png">
+
+  <!-- Icons -->
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png">
+  <link rel="apple-touch-icon" sizes="256x256" href="./icon-256.png">
+
+  <!-- Characterful Typography: Newsreader (Optical Serif), Figtree (Humanist Sans), IBM Plex Mono, Tiro Devanagari Sanskrit -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&amp;family=IBM+Plex+Mono:wght@400;500;600&amp;family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&amp;family=Tiro+Devanagari+Sanskrit&amp;display=swap" rel="stylesheet">
+
+  <!-- Prevent theme flash before stylesheet paints -->
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("patrapdf-theme");
+        if (saved === "dark" || (!saved && window.matchMedia("(prefers-color-scheme: dark)").matches)) {
+          document.documentElement.setAttribute("data-theme", "dark");
+        }
+      } catch (_) {}
+    })();
+  </script>
+
+  <link rel="stylesheet" href="./styles.css">
+
+  <!-- SoftwareApplication Structured Data -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "PatraPDF",
+    "applicationCategory": "BusinessApplication",
+    "operatingSystem": "macOS, Windows, Linux",
+    "softwareVersion": "0.8.1",
+    "license": "https://opensource.org/licenses/MIT",
+    "description": "Fill in, sign, redact, clean up scans, and rearrange PDFs entirely on your own computer.",
+    "url": "https://guptap504.github.io/patrapdf/",
+    "downloadUrl": "https://github.com/guptap504/patrapdf/releases/latest",
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD"
+    }
+  }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <!-- ====================================================================
+       Sticky Top Folio Header
+       ==================================================================== -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#" aria-label="PatraPDF home">
+        <img class="brand-icon" src="./icon.svg" width="34" height="34" alt="">
+        <span class="brand-name">PatraPDF</span>
+        <span class="brand-sanskrit" lang="sa" title="Patra (पत्र): Sanskrit for leaf, page, or document">पत्र</span>
+        <span class="version-pill" data-version>v0.8.1</span>
+      </a>
+
+      <nav class="site-nav" aria-label="Primary">
+        <ul class="nav-links">
+          <li><a href="#features">Capabilities</a></li>
+          <li><a href="#scanner">Scan Clean-Up</a></li>
+          <li><a href="#privacy">True Redaction</a></li>
+          <li><a href="#shortcuts">Shortcuts</a></li>
+          <li><a href="#download">Install</a></li>
+        </ul>
+
+        <div class="header-actions">
+          <a class="icon-btn" href="https://github.com/guptap504/patrapdf" target="_blank" rel="noopener">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 .5a12 12 0 0 0-3.79 23.39c.6.11.82-.26.82-.58v-2.04c-3.34.73-4.04-1.61-4.04-1.61-.55-1.38-1.33-1.75-1.33-1.75-1.09-.74.08-.73.08-.73 1.2.09 1.84 1.24 1.84 1.24 1.07 1.83 2.81 1.3 3.49 1 .11-.78.42-1.3.76-1.6-2.66-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.13-.3-.54-1.52.12-3.18 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 6.01 0c2.29-1.55 3.3-1.23 3.3-1.23.66 1.66.25 2.88.12 3.18.77.84 1.24 1.91 1.24 3.22 0 4.61-2.81 5.63-5.48 5.92.43.37.81 1.1.81 2.22v3.29c0 .32.22.7.83.58A12 12 0 0 0 12 .5Z"/>
+            </svg>
+            <span>GitHub</span>
+          </a>
+
+          <button class="icon-btn" id="theme-toggle" type="button" aria-label="Toggle light and dark theme" title="Toggle appearance">
+            <svg class="theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79Z"/>
+            </svg>
+            <svg class="theme-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4.5"/>
+              <path d="M12 2v2.2M12 19.8V22M4.93 4.93l1.56 1.56M17.51 17.51l1.56 1.56M2 12h2.2M19.8 12H22M4.93 19.07l1.56-1.56M17.51 6.49l1.56-1.56"/>
+            </svg>
+          </button>
+        </div>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- ====================================================================
+         Hero — Editorial Desk & Interactive Document Stage
+         ==================================================================== -->
+    <section class="hero">
+      <div class="container">
+        <div class="hero-top">
+          <div class="eyebrow-row">
+            <span class="eyebrow-devanagari" lang="sa">पत्र</span>
+            <span><em>Patra</em> — Sanskrit for leaf, page &amp; document</span>
+            <span class="eyebrow-dot" aria-hidden="true"></span>
+            <span>Rust + GPUI · MIT Licensed</span>
+          </div>
+
+          <h1 class="hero-title">
+            Fill in, sign, redact, and straighten PDFs —
+            <em>
+              on your own computer.
+              <svg class="signature-underline" viewBox="0 0 260 16" preserveAspectRatio="none" aria-hidden="true">
+                <path d="M3 12 C 58 3, 128 15, 192 7 C 218 4, 240 8, 257 6"/>
+              </svg>
+            </em>
+          </h1>
+
+          <p class="hero-subtitle">
+            A small, fast native desktop app for macOS, Windows, and Linux. Type into form fields, place signatures with their paper background stripped away, scrub redacted lines out of the file for good, and pull angled phone photos square. Nothing is ever uploaded.
+          </p>
+
+          <div class="download-cluster">
+            <div class="cta-row">
+              <a
+                class="btn-primary"
+                id="hero-download-btn"
+                data-asset="macos-arm64"
+                href="https://github.com/guptap504/patrapdf/releases/download/v0.8.1/PatraPDF-0.8.1-macos-arm64.dmg"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 19h16"/>
+                </svg>
+                <span id="hero-download-label">Download for macOS</span>
+                <span class="btn-primary-meta" id="hero-download-meta">Apple Silicon · .dmg</span>
+              </a>
+
+              <a class="btn-secondary" href="#download">
+                <span>All platforms &amp; checksums</span>
+              </a>
+            </div>
+
+            <div class="download-subline" id="hero-download-subline">
+              Using an Intel Mac? <a href="https://github.com/guptap504/patrapdf/releases/download/v0.8.1/PatraPDF-0.8.1-macos-x86_64.dmg" data-asset="macos-x86_64">Download macOS x86_64 (.dmg)</a> · <a href="#download">Windows &amp; Linux packages ↓</a>
+            </div>
+          </div>
+        </div>
+
+        <!-- Annotated App Window Stage -->
+        <div class="desk-stage">
+          <span class="crop-mark tl" aria-hidden="true"></span>
+          <span class="crop-mark tr" aria-hidden="true"></span>
+          <span class="crop-mark bl" aria-hidden="true"></span>
+          <span class="crop-mark br" aria-hidden="true"></span>
+
+          <div class="screenshot-viewport">
+            <img
+              src="./fill-and-sign.png"
+              width="1760"
+              height="1277"
+              alt="A loan form open in PatraPDF, filled in, ticked, highlighted, redacted in black, circled in red, and signed with a blue cursive signature"
+              fetchpriority="high"
+            >
+            <!-- 5 Precision Inspection Hotspots -->
+            <button class="hotspot-pin" type="button" style="left: 33.0%; top: 31.6%;" data-callout="1" aria-pressed="true" aria-label="Inspect fillable form fields">1</button>
+            <button class="hotspot-pin" type="button" style="left: 48.8%; top: 50.8%;" data-callout="2" aria-pressed="false" aria-label="Inspect highlights and shape annotations">2</button>
+            <button class="hotspot-pin" type="button" style="left: 72.4%; top: 37.6%;" data-callout="3" aria-pressed="false" aria-label="Inspect true redaction">3</button>
+            <button class="hotspot-pin" type="button" style="left: 36.8%; top: 60.5%;" data-callout="4" aria-pressed="false" aria-label="Inspect transparent-background signature">4</button>
+            <button class="hotspot-pin" type="button" style="left: 94.0%; top: 15.8%;" data-callout="5" aria-pressed="false" aria-label="Inspect page thumbnails and merge">5</button>
+          </div>
+
+          <div class="stage-ledger">
+            <div class="callout-pills" role="tablist" aria-label="Inspect features in screenshot">
+              <button class="callout-pill" type="button" role="tab" data-callout="1" aria-selected="true">
+                <span class="callout-num">01</span> Fillable forms
+              </button>
+              <button class="callout-pill" type="button" role="tab" data-callout="2" aria-selected="false">
+                <span class="callout-num">02</span> Highlights &amp; shapes
+              </button>
+              <button class="callout-pill" type="button" role="tab" data-callout="3" aria-selected="false">
+                <span class="callout-num">03</span> True redaction
+              </button>
+              <button class="callout-pill" type="button" role="tab" data-callout="4" aria-selected="false">
+                <span class="callout-num">04</span> Signature library
+              </button>
+              <button class="callout-pill" type="button" role="tab" data-callout="5" aria-selected="false">
+                <span class="callout-num">05</span> Pages &amp; merge
+              </button>
+            </div>
+
+            <div class="callout-detail" aria-live="polite">
+              <div id="callout-detail-text">
+                <strong>Fillable AcroForm fields.</strong> Type directly into a PDF's own text boxes, tick checkboxes, and choose from lists — the saved copy remains a live fillable form.
+              </div>
+              <span class="callout-shortcut" id="callout-detail-kbd">Tab / ⇧Tab</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         Zero-Cloud Proof Ledger Strip
+         ==================================================================== -->
+    <section class="proof-strip" aria-label="Key principles">
+      <div class="container proof-grid">
+        <div class="proof-cell">
+          <div class="proof-kicker">Network uploads</div>
+          <div class="proof-value">Zero bytes</div>
+          <p class="proof-note">Tax forms, leases, and IDs never touch a remote server.</p>
+        </div>
+        <div class="proof-cell">
+          <div class="proof-kicker">Engine</div>
+          <div class="proof-value">Rust + GPUI</div>
+          <p class="proof-note">GPU-drawn UI; only pages on screen stay rasterized in RAM.</p>
+        </div>
+        <div class="proof-cell">
+          <div class="proof-kicker">Encryption</div>
+          <div class="proof-value">AES-256 PDFs</div>
+          <p class="proof-note">Unlock protected files; keep, change, drop, or add passwords.</p>
+        </div>
+        <div class="proof-cell">
+          <div class="proof-kicker">License &amp; cost</div>
+          <div class="proof-value">MIT · Free</div>
+          <p class="proof-note">No accounts, watermarks, trials, or subscription prompts.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         § 01 — Craft & Capabilities Bento Ledger
+         ==================================================================== -->
+    <section class="folio-section" id="features">
+      <div class="container">
+        <div class="section-header">
+          <div class="folio-tag">§ 01 — Capabilities</div>
+          <div class="section-heading-group">
+            <h2>Everything a desk needs for everyday paperwork, without the bloat.</h2>
+            <p>
+              Built for the documents people actually receive: flattened scans, interactive government and bank forms, multi-page contracts, and password-locked statements.
+            </p>
+          </div>
+        </div>
+
+        <div class="bento-grid">
+          <!-- Card 1: Fillable forms + freeform placement -->
+          <article class="bento-card span-7">
+            <div>
+              <span class="card-eyebrow">Forms &amp; Freeform Fields</span>
+              <h3>Fill native PDF fields — or type anywhere on a flat page</h3>
+              <p>
+                When a PDF carries its own AcroForm inputs, type right into them, tick its checkboxes, and pick from its dropdowns; your saved copy stays a fillable form. When a document is just flat lines, place text boxes, formatted dates, and checkmarks anywhere with single-point arrow-key nudging.
+              </p>
+            </div>
+            <div class="specimen-box">
+              <div class="form-demo-row">
+                <div class="fake-input">
+                  <span>Asha Rao</span>
+                  <span class="fake-input-tag">AcroForm</span>
+                </div>
+                <div class="fake-check">
+                  <span class="fake-check-box" aria-hidden="true">✓</span>
+                  <span>Carry case</span>
+                </div>
+                <div class="fake-check">
+                  <span>15.11.2026</span>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- Card 2: Signature background stripping -->
+          <article class="bento-card span-5">
+            <div>
+              <span class="card-eyebrow">Handwritten Ink</span>
+              <h3>Drop a photo of your signature; the paper vanishes</h3>
+              <p>
+                Snap your signature on paper as a PNG or JPG. PatraPDF lifts the ink cleanly off uneven paper lighting and keeps a local signature drawer ready to drag onto any document.
+              </p>
+            </div>
+            <div class="specimen-box">
+              <div class="sig-lift-demo" aria-label="Paper background removed from signature image">
+                <div class="sig-photo-before">Asha Rao</div>
+                <span class="sig-arrow" aria-hidden="true">→</span>
+                <div class="sig-ink-after">Asha Rao</div>
+              </div>
+            </div>
+          </article>
+
+          <!-- Card 3: Annotations -->
+          <article class="bento-card span-4">
+            <div>
+              <span class="card-eyebrow">Markup &amp; Copy</span>
+              <h3>Highlight, draw, circle, and select text</h3>
+              <p>
+                Highlight passages, sketch freehand with a pen, or add rectangles, ovals, lines, and arrows in your choice of colour and stroke width. Need text out? Drag or double-click with Select Text to copy, or step through matches with Find.
+              </p>
+            </div>
+            <div class="chip-list">
+              <span class="mini-chip">Highlight</span>
+              <span class="mini-chip">Freehand</span>
+              <span class="mini-chip">Shapes &amp; Arrows</span>
+              <span class="mini-chip">Find (<kbd data-mac="⌘F" data-pc="Ctrl+F">⌘F</kbd>)</span>
+            </div>
+          </article>
+
+          <!-- Card 4: Pages, Watermarks, Passwords -->
+          <article class="bento-card span-4">
+            <div>
+              <span class="card-eyebrow">Structure &amp; Protection</span>
+              <h3>Merge, rotate, watermark, and lock</h3>
+              <p>
+                Reorder or delete pages from the thumbnail rail, rotate left or right, pull specific pages (<code>1-3, 5</code>) in from another PDF, stamp a watermark across every sheet, or encrypt any saved copy with AES-256.
+              </p>
+            </div>
+            <div class="chip-list">
+              <span class="mini-chip">Add Pages</span>
+              <span class="mini-chip">Watermark</span>
+              <span class="mini-chip">AES-256</span>
+              <span class="mini-chip">Brotli PDFs</span>
+            </div>
+          </article>
+
+          <!-- Card 5: Clipboard PDF, Multi-Window, Recents, Print -->
+          <article class="bento-card span-4">
+            <div>
+              <span class="card-eyebrow">Desktop Workflow</span>
+              <h3>Paste finished PDFs straight into mail or chat</h3>
+              <p>
+                Copy the finished PDF itself to your clipboard (<kbd data-mac="⇧⌘C" data-pc="Ctrl+Shift+C">⇧⌘C</kbd>) and paste directly into an email, chat, or folder — no throwaway files on your Desktop. Reopen recent documents with every placed item still editable.
+              </p>
+            </div>
+            <div class="chip-list">
+              <span class="mini-chip">Clipboard PDF</span>
+              <span class="mini-chip">Native Print (<kbd data-mac="⌘P" data-pc="Ctrl+P">⌘P</kbd>)</span>
+              <span class="mini-chip">Editable Recents</span>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         § 02 — Interactive Before / After Scan Clean-Up
+         ==================================================================== -->
+    <section class="folio-section" id="scanner">
+      <div class="container">
+        <div class="section-header">
+          <div class="folio-tag">§ 02 — Scan Clean-Up</div>
+          <div class="section-heading-group">
+            <h2>Photographed at an angle under desk light. Saved square and paper-white.</h2>
+            <p>
+              Press <kbd data-mac="⌘K" data-pc="Ctrl+K">⌘K</kbd> to drag a page's four corners around what you want to keep. PatraPDF pulls perspective straight, lifts off shadows, and discards everything outside the crop from the saved file.
+            </p>
+          </div>
+        </div>
+
+        <div class="scanner-showcase">
+          <span class="crop-mark tl" aria-hidden="true"></span>
+          <span class="crop-mark tr" aria-hidden="true"></span>
+          <span class="crop-mark bl" aria-hidden="true"></span>
+          <span class="crop-mark br" aria-hidden="true"></span>
+
+          <div class="scanner-controls-bar">
+            <div class="scanner-toggle-group" role="group" aria-label="Comparison presets">
+              <button class="scanner-preset-btn" type="button" data-split="88">Before · 4-Corner Crop</button>
+              <button class="scanner-preset-btn is-active" type="button" data-split="50">Split View</button>
+              <button class="scanner-preset-btn" type="button" data-split="12">After · Straight &amp; Enhanced</button>
+            </div>
+
+            <div class="scanner-mode-badges">
+              <span>Colour modes: Enhanced white · Grayscale · Black &amp; white</span>
+            </div>
+          </div>
+
+          <div class="compare-stage" id="compare-stage">
+            <img
+              class="compare-img compare-after"
+              src="./scan-cleaned.png"
+              width="1240"
+              height="900"
+              loading="lazy"
+              alt="The rental agreement pulled square with crisp white paper, dark legible text, and a clean red PAID stamp"
+            >
+            <img
+              class="compare-img compare-before"
+              src="./scan-crop.png"
+              width="1240"
+              height="900"
+              loading="lazy"
+              alt="Cropping an angled dim photo of a rental agreement using four corner handles in PatraPDF"
+            >
+
+            <span class="compare-badge compare-badge-left">Before · Angled photo + corner handles</span>
+            <span class="compare-badge compare-badge-right">After · Pulled square &amp; whitened</span>
+
+            <div class="compare-divider" aria-hidden="true">
+              <div class="compare-knob">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="m9 7-5 5 5 5M15 7l5 5-5 5"/>
+                </svg>
+              </div>
+            </div>
+
+            <input
+              class="compare-range"
+              id="compare-range"
+              type="range"
+              min="0"
+              max="100"
+              value="50"
+              aria-label="Drag left or right to compare the angled photo crop with the straightened and enhanced page"
+            >
+          </div>
+
+          <div class="scanner-footnotes">
+            <div class="scanner-step">
+              <strong>1. Drag the four corners</strong>
+              Frame just the sheet — skewed tables and trapezoidal camera angles are perspective-rectified automatically.
+            </div>
+            <div class="scanner-step">
+              <strong>2. Whiten paper &amp; erase shadows</strong>
+              Choose <em>Enhanced</em> (coloured stamps stay vivid while paper turns bright white), <em>Grayscale</em>, or crisp <em>Black &amp; white</em>.
+            </div>
+            <div class="scanner-step">
+              <strong>3. Cropped margins are gone</strong>
+              Cleaned pages save as flat pictures of themselves — desk clutter outside your crop is never stored in the output PDF.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         § 03 — True Redaction X-Ray & Signed Self-Updater
+         ==================================================================== -->
+    <section class="folio-section" id="privacy">
+      <div class="container">
+        <div class="section-header">
+          <div class="folio-tag">§ 03 — Privacy &amp; Trust</div>
+          <div class="section-heading-group">
+            <h2>Covered is not redacted. Removed is.</h2>
+            <p>
+              Drawing a black rectangle over sensitive numbers leaves the text right underneath for anyone to copy and paste. PatraPDF strips redacted content — and every copy of redacted or deleted form values — out of the saved file.
+            </p>
+          </div>
+        </div>
+
+        <div class="security-split">
+          <!-- Left: Interactive Redaction Stream X-Ray -->
+          <div class="xray-panel" id="xray-panel" data-mode="patrapdf">
+            <div>
+              <div class="xray-header">
+                <div>
+                  <span class="card-eyebrow">Interactive PDF Stream X-Ray</span>
+                  <h3 style="font-family: var(--font-serif); font-size: 1.4rem; font-weight: 500; margin: 4px 0 0;">Inspect what remains inside the file</h3>
+                </div>
+                <div class="xray-switch" role="tablist" aria-label="Compare redaction behavior">
+                  <button class="xray-btn" type="button" role="tab" data-xray="patrapdf" aria-selected="true">PatraPDF</button>
+                  <button class="xray-btn" type="button" role="tab" data-xray="naive" aria-selected="false">Naive box overlay</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="xray-document-preview">
+              <div class="xray-doc-label">Form field preview · equipment-loan.pdf</div>
+              <div class="xray-doc-line">
+                <span>EMPLOYEE ID</span>
+                <span class="redaction-bar" id="xray-redaction-bar">REDACTED</span>
+              </div>
+            </div>
+
+            <pre class="xray-stream" id="xray-stream"><span class="stream-comment">% PatraPDF saved object tree: underlying content &amp; form values purged</span>
+<span class="stream-safe">% Glyphs &amp; vector paths under box: REMOVED</span>
+0 0 0 rg 408 514 96 16 re f
+<span class="stream-safe">% /AcroForm field value copies: REMOVED</span></pre>
+
+            <div class="status-banner is-safe" id="xray-status">
+              Verified: Underlying text, paths, and form values no longer exist in the saved PDF.
+            </div>
+          </div>
+
+          <!-- Right: Cryptographically Verified Automatic Updates -->
+          <div class="minisign-panel">
+            <div>
+              <span class="card-eyebrow">Cryptographic Release Integrity</span>
+              <h3 style="font-family: var(--font-serif); font-size: 1.4rem; font-weight: 500; margin: 6px 0 10px;">Automatic updates, verified before a single file is touched</h3>
+              <p style="font-size: 0.94rem; color: var(--ink-secondary); margin: 0 0 16px;">
+                On macOS, Windows (installer and portable), and the Linux AppImage, PatraPDF checks GitHub Releases in the background and refuses to install anything unless three checks pass:
+              </p>
+              <ol class="verify-steps">
+                <li><code>SHA256SUMS.txt.minisig</code> carries a valid Minisign signature from the release key compiled into the binary, with a trusted comment naming the exact version.</li>
+                <li>The downloaded package's SHA-256 matches <code>SHA256SUMS.txt</code> and its byte count matches GitHub's metadata.</li>
+                <li>Linux <code>.deb</code> and <code>.rpm</code> installs defer cleanly to your system's own package manager.</li>
+              </ol>
+            </div>
+
+            <div class="key-box">
+              <div class="key-box-top">
+                <span>Minisign Public Key (ID: ACB329C9C59F44C0)</span>
+                <button
+                  class="copy-mini-btn"
+                  type="button"
+                  data-copy="RWTARJ/FySmzrKbcWQS1MDc3JSBXIFZ35/3IJLRtZAVfjR+80jlr58Zt"
+                >Copy key</button>
+              </div>
+              <code class="pubkey-code">RWTARJ/FySmzrKbcWQS1MDc3JSBXIFZ35/3IJLRtZAVfjR+80jlr58Zt</code>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         § 04 — Any Language & Keyboard Shortcuts
+         ==================================================================== -->
+    <section class="folio-section" id="shortcuts">
+      <div class="container">
+        <div class="section-header">
+          <div class="folio-tag">§ 04 — Scripts &amp; Keys</div>
+          <div class="section-heading-group">
+            <h2>Every script on your machine. Every tool under your fingers.</h2>
+            <p>
+              Write in Latin, Devanagari, CJK, Arabic, Hebrew, Thai, and more with your system's installed fonts and input methods — and drive the entire editor from native menus or the keyboard.
+            </p>
+          </div>
+        </div>
+
+        <!-- Multilingual Script Specimen -->
+        <div class="script-ribbon">
+          <div class="script-samples" aria-label="Document written in multiple scripts">
+            <div class="script-word">
+              <span class="script-glyph devanagari" lang="sa">पत्र</span>
+              <span class="script-label">Devanagari</span>
+            </div>
+            <div class="script-word">
+              <span class="script-glyph" lang="ja">書類</span>
+              <span class="script-label">Japanese</span>
+            </div>
+            <div class="script-word">
+              <span class="script-glyph" lang="zh-Hans">文档</span>
+              <span class="script-label">Chinese</span>
+            </div>
+            <div class="script-word">
+              <span class="script-glyph" lang="ko">문서</span>
+              <span class="script-label">Korean</span>
+            </div>
+            <div class="script-word">
+              <span class="script-glyph" lang="ar" dir="rtl">وثيقة</span>
+              <span class="script-label">Arabic (RTL)</span>
+            </div>
+            <div class="script-word">
+              <span class="script-glyph" lang="he" dir="rtl">מסמך</span>
+              <span class="script-label">Hebrew (RTL)</span>
+            </div>
+            <div class="script-word">
+              <span class="script-glyph" lang="th">เอกสาร</span>
+              <span class="script-label">Thai</span>
+            </div>
+            <div class="script-word">
+              <span class="script-glyph">Document</span>
+              <span class="script-label">Latin</span>
+            </div>
+          </div>
+          <p style="margin: 0; font-size: 0.91rem; color: var(--ink-secondary);">
+            Shaped with <code>rustybuzz</code> and <code>unicode-bidi</code>, subsetted cleanly into the saved PDF with <code>subsetter</code>, and matched automatically against fonts installed on your computer — including fallback rendering for PDFs that reference CJK fonts without embedding them.
+          </p>
+        </div>
+
+        <!-- Interactive Keyboard Reference -->
+        <div class="shortcuts-card">
+          <div class="shortcuts-toolbar">
+            <div>
+              <h3>Keyboard Reference</h3>
+              <span style="font-size: 0.85rem; color: var(--ink-muted);">Open anytime in the app with <kbd data-mac="⌘/" data-pc="Ctrl+/">⌘/</kbd> (or <kbd>F10</kbd> for the window menu bar on Windows &amp; Linux).</span>
+            </div>
+
+            <div class="os-kbd-toggle" role="tablist" aria-label="Choose shortcut platform">
+              <button class="os-kbd-btn" type="button" role="tab" data-kbd-mode="mac" aria-selected="true">macOS (⌘)</button>
+              <button class="os-kbd-btn" type="button" role="tab" data-kbd-mode="pc" aria-selected="false">Windows &amp; Linux (Ctrl)</button>
+            </div>
+          </div>
+
+          <div class="shortcuts-columns">
+            <div class="shortcut-group">
+              <h4>File &amp; Sharing</h4>
+              <ul class="shortcut-list">
+                <li class="shortcut-item"><span>Open a PDF</span> <kbd data-mac="⌘O" data-pc="Ctrl+O">⌘O</kbd></li>
+                <li class="shortcut-item"><span>New window</span> <kbd data-mac="⌘N" data-pc="Ctrl+N">⌘N</kbd></li>
+                <li class="shortcut-item"><span>Save a filled copy</span> <kbd data-mac="⌘S" data-pc="Ctrl+S">⌘S</kbd></li>
+                <li class="shortcut-item"><span>Save with a password</span> <kbd data-mac="⌥⌘S" data-pc="Ctrl+Alt+S">⌥⌘S</kbd></li>
+                <li class="shortcut-item"><span>Copy PDF to clipboard</span> <kbd data-mac="⇧⌘C" data-pc="Ctrl+Shift+C">⇧⌘C</kbd></li>
+                <li class="shortcut-item"><span>Print document</span> <kbd data-mac="⌘P" data-pc="Ctrl+P">⌘P</kbd></li>
+                <li class="shortcut-item"><span>Add signature image</span> <kbd data-mac="⇧⌘S" data-pc="Ctrl+Shift+S">⇧⌘S</kbd></li>
+              </ul>
+            </div>
+
+            <div class="shortcut-group">
+              <h4>Editing &amp; Search</h4>
+              <ul class="shortcut-list">
+                <li class="shortcut-item"><span>Undo / Redo</span> <kbd data-mac="⌘Z / ⇧⌘Z" data-pc="Ctrl+Z / Ctrl+Shift+Z">⌘Z / ⇧⌘Z</kbd></li>
+                <li class="shortcut-item"><span>Duplicate placed field</span> <kbd data-mac="⌘D" data-pc="Ctrl+D">⌘D</kbd></li>
+                <li class="shortcut-item"><span>Nudge field (Shift = 10pt)</span> <kbd>← ↑ → ↓</kbd></li>
+                <li class="shortcut-item"><span>Next / Previous form field</span> <kbd data-mac="Tab / ⇧Tab" data-pc="Tab / Shift+Tab">Tab / ⇧Tab</kbd></li>
+                <li class="shortcut-item"><span>Find in document</span> <kbd data-mac="⌘F" data-pc="Ctrl+F">⌘F</kbd></li>
+                <li class="shortcut-item"><span>Next / Previous match</span> <kbd data-mac="⌘G / ⇧⌘G" data-pc="Ctrl+G / Ctrl+Shift+G">⌘G / ⇧⌘G</kbd></li>
+                <li class="shortcut-item"><span>Go to page number</span> <kbd data-mac="⌥⌘G" data-pc="Ctrl+Alt+G">⌥⌘G</kbd></li>
+              </ul>
+            </div>
+
+            <div class="shortcut-group">
+              <h4>Page, Scan &amp; View</h4>
+              <ul class="shortcut-list">
+                <li class="shortcut-item"><span>Crop &amp; straighten page</span> <kbd data-mac="⌘K" data-pc="Ctrl+K">⌘K</kbd></li>
+                <li class="shortcut-item"><span>Rotate page left / right</span> <kbd data-mac="⌘L / ⌘R" data-pc="Ctrl+L / Ctrl+R">⌘L / ⌘R</kbd></li>
+                <li class="shortcut-item"><span>Zoom in / out</span> <kbd data-mac="⌘+ / ⌘−" data-pc="Ctrl++ / Ctrl+−">⌘+ / ⌘−</kbd></li>
+                <li class="shortcut-item"><span>Actual size</span> <kbd data-mac="⌘0" data-pc="Ctrl+0">⌘0</kbd></li>
+                <li class="shortcut-item"><span>Fit width / Fit page</span> <kbd data-mac="⌘1 / ⌘2" data-pc="Ctrl+1 / Ctrl+2">⌘1 / ⌘2</kbd></li>
+                <li class="shortcut-item"><span>Toggle left / right sidebar</span> <kbd data-mac="⌘B / ⌥⌘B" data-pc="Ctrl+B / Ctrl+Alt+B">⌘B / ⌥⌘B</kbd></li>
+                <li class="shortcut-item"><span>Help &amp; all shortcuts</span> <kbd data-mac="⌘/" data-pc="Ctrl+/">⌘/</kbd></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         § 05 — Downloads, Build from Source & Honest Scope
+         ==================================================================== -->
+    <section class="folio-section" id="download">
+      <div class="container">
+        <div class="section-header">
+          <div class="folio-tag">§ 05 — Install</div>
+          <div class="section-heading-group">
+            <h2>Pick the package for your system.</h2>
+            <p>
+              Signed binaries for macOS, Windows, and Linux from the <a href="https://github.com/guptap504/patrapdf/releases/latest" style="color: var(--cobalt); border-bottom: 1px solid var(--cobalt-ring);">latest GitHub release</a> (<span data-version>v0.8.1</span>), or build directly with Cargo.
+            </p>
+          </div>
+        </div>
+
+        <div class="platform-grid">
+          <!-- macOS -->
+          <div class="platform-card" data-os="macos">
+            <div>
+              <div class="platform-head">
+                <h3 class="platform-title">
+                  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.96 6.32c.64-.78 1.08-1.86.96-2.94-.93.04-2.06.62-2.72 1.4-.58.68-1.1 1.78-.96 2.84 1.04.08 2.08-.52 2.72-1.3Z"/>
+                  </svg>
+                  <span>macOS</span>
+                </h3>
+                <span class="detected-badge">Detected</span>
+              </div>
+
+              <div class="pkg-links" style="margin-top: 16px;">
+                <a class="pkg-link" data-asset="macos-arm64" href="https://github.com/guptap504/patrapdf/releases/download/v0.8.1/PatraPDF-0.8.1-macos-arm64.dmg">
+                  <span>Apple Silicon (M1–M4)</span>
+                  <span class="pkg-meta" data-asset-size="macos-arm64" data-label=".dmg">.dmg</span>
+                </a>
+                <a class="pkg-link" data-asset="macos-x86_64" href="https://github.com/guptap504/patrapdf/releases/download/v0.8.1/PatraPDF-0.8.1-macos-x86_64.dmg">
+                  <span>Intel Mac (x86_64)</span>
+                  <span class="pkg-meta" data-asset-size="macos-x86_64" data-label=".dmg">.dmg</span>
+                </a>
+              </div>
+            </div>
+
+            <p class="platform-note">
+              macOS 10.15.7+. Builds are ad-hoc signed without an Apple Developer ID: on first launch, right-click <strong>PatraPDF.app → Open</strong> (or allow in <em>Privacy &amp; Security</em>). Updates thereafter verify automatically via Minisign.
+            </p>
+          </div>
+
+          <!-- Windows -->
+          <div class="platform-card" data-os="windows">
+            <div>
+              <div class="platform-head">
+                <h3 class="platform-title">
+                  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M3 5.45 10.94 4.3v7.12H3V5.45Zm0 13.1 7.94 1.15v-7.2H3v6.05Zm8.82 1.28L21 21.17v-8.67h-9.18v7.33Zm0-15.66v7.25H21V2.83l-9.18 1.34Z"/>
+                  </svg>
+                  <span>Windows</span>
+                </h3>
+                <span class="detected-badge">Detected</span>
+              </div>
+
+              <div class="pkg-links" style="margin-top: 16px;">
+                <a class="pkg-link" data-asset="windows-setup" href="https://github.com/guptap504/patrapdf/releases/download/v0.8.1/PatraPDF-0.8.1-windows-x64-setup.exe">
+                  <span>Windows Installer (x64)</span>
+                  <span class="pkg-meta" data-asset-size="windows-setup" data-label=".exe">.exe</span>
+                </a>
+                <a class="pkg-link" data-asset="windows-portable" href="https://github.com/guptap504/patrapdf/releases/download/v0.8.1/PatraPDF-0.8.1-windows-x64-portable.zip">
+                  <span>Portable Archive (x64)</span>
+                  <span class="pkg-meta" data-asset-size="windows-portable" data-label=".zip">.zip</span>
+                </a>
+              </div>
+            </div>
+
+            <p class="platform-note">
+              Installs for your user account without needing administrator rights, and adds PatraPDF under <em>Open with</em> for PDFs without taking over your default PDF viewer. Both installer and portable builds self-update.
+            </p>
+          </div>
+
+          <!-- Linux -->
+          <div class="platform-card" data-os="linux">
+            <div>
+              <div class="platform-head">
+                <h3 class="platform-title">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="4" width="18" height="12" rx="2"/>
+                    <path d="M8 20h8M12 16v4M7 9l2.5 2L7 13M11.5 13H15"/>
+                  </svg>
+                  <span>Linux</span>
+                </h3>
+                <span class="detected-badge">Detected</span>
+              </div>
+
+              <div class="pkg-links" style="margin-top: 16px;">
+                <a class="pkg-link" data-asset="linux-appimage" href="https://github.com/guptap504/patrapdf/releases/download/v0.8.1/PatraPDF-0.8.1-linux-x86_64.AppImage">
+                  <span>AppImage (x86_64)</span>
+                  <span class="pkg-meta" data-asset-size="linux-appimage" data-label="Self-updating">Self-updating</span>
+                </a>
+                <a class="pkg-link" data-asset="linux-deb" href="https://github.com/guptap504/patrapdf/releases/latest">
+                  <span>Debian / Ubuntu package</span>
+                  <span class="pkg-meta" data-asset-size="linux-deb" data-label=".deb">.deb</span>
+                </a>
+                <a class="pkg-link" data-asset="linux-rpm" href="https://github.com/guptap504/patrapdf/releases/latest">
+                  <span>Fedora / RHEL package</span>
+                  <span class="pkg-meta" data-asset-size="linux-rpm" data-label=".rpm">.rpm</span>
+                </a>
+              </div>
+            </div>
+
+            <p class="platform-note">
+              Built on Ubuntu 22.04 for broad <code>glibc</code> compatibility; uses Vulkan + XDG Desktop Portals for native Open, Save, and Print dialogs. Verify with <a href="https://github.com/guptap504/patrapdf/releases/download/v0.8.1/SHA256SUMS.txt" data-asset="sha256sums" style="color: var(--cobalt);">SHA256SUMS.txt</a> &amp; <a href="https://github.com/guptap504/patrapdf/releases/download/v0.8.1/SHA256SUMS.txt.minisig" data-asset="minisig" style="color: var(--cobalt);">.minisig</a>.
+            </p>
+          </div>
+        </div>
+
+        <!-- Build from Source + Honest Scope Ledger -->
+        <div class="source-and-scope">
+          <div class="terminal-card">
+            <span class="card-eyebrow">From Source · Rust 1.85+</span>
+            <h3>Build and run with Cargo</h3>
+            <p style="margin: 0; font-size: 0.91rem; color: var(--ink-secondary);">
+              Clone the repository and compile a native release binary in one step:
+            </p>
+
+            <div class="code-block">
+              <code>git clone https://github.com/guptap504/patrapdf.git
+cd patrapdf
+cargo run --release <span class="code-muted">-- path/to/form.pdf</span></code>
+              <button
+                class="copy-mini-btn"
+                type="button"
+                data-copy="git clone https://github.com/guptap504/patrapdf.git && cd patrapdf && cargo run --release"
+              >Copy</button>
+            </div>
+
+            <p class="platform-note">
+              On Debian/Ubuntu, install system development libraries first with <code>packaging/linux/install-build-deps.sh</code>. On Windows, install the MSVC build tools.
+            </p>
+          </div>
+
+          <div class="scope-card">
+            <span class="card-eyebrow">Plain-Spoken Scope</span>
+            <h3>What PatraPDF does not do yet</h3>
+            <p style="margin: 0; font-size: 0.91rem; color: var(--ink-secondary);">
+              Good tools are clear about their boundaries:
+            </p>
+            <ul class="scope-list">
+              <li>Cryptographic digital signatures (PKCS#7), and signature, password, file-picker, or button form widgets.</li>
+              <li>XFA-only forms (where an XFA file also carries AcroForm fields, those are filled in).</li>
+              <li>Filling form fields on pages merged in from a second PDF — they are kept visually as they look.</li>
+              <li>Finding or selecting text you placed yourself or text inside a scan (Find and Select Text read the document's own text).</li>
+              <li>Emoji and characters drawn only by colour fonts (saving reports them rather than dropping them silently).</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ====================================================================
+       Colophon Footer
+       ==================================================================== -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-left">
+        <img src="./icon.svg" width="28" height="28" alt="">
+        <span>
+          <strong>PatraPDF</strong> · Made by Prashant Gupta · Released under the <a href="https://github.com/guptap504/patrapdf/blob/main/LICENSE" style="text-decoration: underline;">MIT License</a>
+        </span>
+      </div>
+
+      <div class="footer-links">
+        <a href="https://github.com/guptap504/patrapdf/releases/latest">Latest Release</a>
+        <a href="https://github.com/guptap504/patrapdf">Source Code</a>
+        <a href="https://github.com/guptap504/patrapdf/issues">Report an Issue</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>
