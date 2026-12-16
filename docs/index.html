@@ -3,8 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PatraPDF — Fill in, sign, redact &amp; straighten PDFs offline</title>
-  <meta name="description" content="A small, fast native desktop app (Rust + GPUI) for filling in, signing, redacting, straightening scans, and rearranging PDFs. Everything happens on your computer; nothing is uploaded.">
+  <title>Offline PDF Editor: Fill, Sign &amp; Redact Locally | PatraPDF</title>
+  <meta name="description" content="Free, open-source offline PDF editor for macOS, Windows, and Linux. Fill forms, sign, permanently redact text, and clean up scans. Nothing is uploaded.">
+  <meta name="robots" content="index, follow, max-image-preview:large">
   <meta name="theme-color" content="#f5f1e8" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#121316" media="(prefers-color-scheme: dark)">
 
@@ -12,15 +13,16 @@
   <link rel="canonical" href="https://guptap504.github.io/patrapdf/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="PatraPDF">
-  <meta property="og:title" content="PatraPDF — Local-first PDF forms, signatures, redaction &amp; scan clean-up">
-  <meta property="og:description" content="Fill in forms, place transparent-ink signatures, permanently redact sensitive text, and pull angled photos of pages square. Native Rust + GPUI for macOS, Windows, and Linux.">
+  <meta property="og:title" content="Offline PDF Editor: Fill, Sign &amp; Redact Locally | PatraPDF">
+  <meta property="og:description" content="Free, open-source offline PDF editor for macOS, Windows, and Linux. Fill forms, sign, permanently redact text, and clean up scans. Nothing is uploaded.">
   <meta property="og:url" content="https://guptap504.github.io/patrapdf/">
   <meta property="og:image" content="https://guptap504.github.io/patrapdf/fill-and-sign.png">
   <meta property="og:image:width" content="1760">
   <meta property="og:image:height" content="1277">
+  <meta property="og:image:alt" content="A loan form open in PatraPDF, filled in, highlighted, redacted, and signed offline">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="PatraPDF — Fill in, sign, redact &amp; clean up PDFs on your own computer">
-  <meta name="twitter:description" content="A small desktop app in Rust + GPUI. Nothing is uploaded.">
+  <meta name="twitter:title" content="Offline PDF Editor: Fill, Sign &amp; Redact Locally | PatraPDF">
+  <meta name="twitter:description" content="Free, open-source offline PDF editor in Rust + GPUI for macOS, Windows, and Linux. Nothing is uploaded.">
   <meta name="twitter:image" content="https://guptap504.github.io/patrapdf/fill-and-sign.png">
 
   <!-- Icons -->
@@ -28,10 +30,35 @@
   <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png">
   <link rel="apple-touch-icon" sizes="256x256" href="./icon-256.png">
 
-  <!-- Characterful Typography: Newsreader (Optical Serif), Figtree (Humanist Sans), IBM Plex Mono, Tiro Devanagari Sanskrit -->
+  <!-- Preload Responsive LCP Hero Screenshot -->
+  <link
+    rel="preload"
+    as="image"
+    type="image/webp"
+    href="./fill-and-sign.webp"
+    imagesrcset="./fill-and-sign-880.webp 880w, ./fill-and-sign.webp 1760w"
+    imagesizes="(max-width: 920px) 94vw, 1112px"
+  >
+
+  <!-- Non-Render-Blocking Typography (with 2-character subset for पत्र) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&amp;family=IBM+Plex+Mono:wght@400;500;600&amp;family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&amp;family=Tiro+Devanagari+Sanskrit&amp;display=swap" rel="stylesheet">
+  <link
+    rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&amp;family=IBM+Plex+Mono:wght@400;500;600&amp;family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&amp;display=swap"
+    media="print"
+    onload="this.media='all'"
+  >
+  <link
+    rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=Tiro+Devanagari+Sanskrit&amp;text=%E0%A4%AA%E0%A4%A4%E0%A5%8D%E0%A4%B0&amp;display=swap"
+    media="print"
+    onload="this.media='all'"
+  >
+  <noscript>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&amp;family=IBM+Plex+Mono:wght@400;500;600&amp;family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&amp;display=swap">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tiro+Devanagari+Sanskrit&amp;text=%E0%A4%AA%E0%A4%A4%E0%A5%8D%E0%A4%B0&amp;display=swap">
+  </noscript>
 
   <!-- Prevent theme flash before stylesheet paints -->
   <script>
@@ -47,36 +74,107 @@
 
   <link rel="stylesheet" href="./styles.css">
 
-  <!-- SoftwareApplication Structured Data -->
+  <!-- SoftwareApplication & FAQPage Structured Data -->
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
-    "@type": "SoftwareApplication",
-    "name": "PatraPDF",
-    "applicationCategory": "BusinessApplication",
-    "operatingSystem": "macOS, Windows, Linux",
-    "softwareVersion": "0.8.1",
-    "license": "https://opensource.org/licenses/MIT",
-    "description": "Fill in, sign, redact, clean up scans, and rearrange PDFs entirely on your own computer.",
-    "url": "https://guptap504.github.io/patrapdf/",
-    "downloadUrl": "https://github.com/guptap504/patrapdf/releases/latest",
-    "offers": {
-      "@type": "Offer",
-      "price": "0",
-      "priceCurrency": "USD"
-    }
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        "name": "PatraPDF",
+        "applicationCategory": "BusinessApplication",
+        "applicationSubCategory": "PDF Editor",
+        "operatingSystem": "macOS, Windows, Linux",
+        "softwareVersion": "0.8.1",
+        "isAccessibleForFree": true,
+        "license": "https://opensource.org/licenses/MIT",
+        "description": "Free, open-source offline PDF editor for macOS, Windows, and Linux. Fill forms, sign documents, permanently redact text, straighten scanned pages, and rearrange PDFs locally on your own computer.",
+        "url": "https://guptap504.github.io/patrapdf/",
+        "image": "https://guptap504.github.io/patrapdf/icon-256.png",
+        "screenshot": [
+          "https://guptap504.github.io/patrapdf/fill-and-sign.png",
+          "https://guptap504.github.io/patrapdf/scan-cleaned.png"
+        ],
+        "downloadUrl": "https://github.com/guptap504/patrapdf/releases/latest",
+        "releaseNotes": "https://github.com/guptap504/patrapdf/releases",
+        "sameAs": [
+          "https://github.com/guptap504/patrapdf"
+        ],
+        "author": {
+          "@type": "Person",
+          "name": "Prashant Gupta",
+          "url": "https://github.com/guptap504"
+        },
+        "featureList": [
+          "Fill interactive AcroForm PDF fields while keeping saved copies fillable",
+          "Place text, formatted dates, checkmarks, and background-stripped handwritten signatures anywhere",
+          "Permanently redact sensitive text and form field values from the saved PDF file",
+          "Crop, perspective-straighten, and whiten photographed or scanned PDF pages",
+          "Highlight text, draw freehand ink, and add geometric shapes and arrows",
+          "Merge, reorder, rotate, watermark, and AES-256 password-protect PDFs offline"
+        ],
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Is PatraPDF completely free and offline?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. PatraPDF is free, open-source software released under the MIT license, with no accounts, trials, watermarks, or telemetry. All PDF rendering, form filling, signing, redaction, and scan clean-up happen locally on your computer; only the optional release updater contacts GitHub Releases."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does redacting in PatraPDF permanently remove the underlying PDF text?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Unlike drawing a black rectangle annotation over a line, PatraPDF removes the underlying glyphs, vector paths, cropped scan margins, and every stored copy of redacted or deleted AcroForm field values from the saved PDF file."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Do filled PDF forms stay editable after saving?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. When you type into a PDF's own AcroForm text fields, tick its checkboxes, or choose from its lists, the saved copy remains a fillable form. Recent documents reopened from PatraPDF also keep your placed text boxes, dates, and signatures editable."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Why does macOS ask to right-click and choose Open on the first launch?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "macOS release builds are ad-hoc signed without a paid Apple Developer ID certificate. On first launch, right-click PatraPDF.app and choose Open (or allow it in System Settings under Privacy & Security). Subsequent in-app updates verify SHA-256 checksums against the compiled-in Minisign public key."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How does PatraPDF compare to online PDF editors or built-in viewers?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Online PDF tools require uploading private tax forms, leases, or IDs to a third-party server and often gate downloads behind subscriptions. Built-in viewers handle basic reading, whereas PatraPDF combines true content-stream redaction, perspective scan straightening and whitening, automatic paper removal for signature photos, AES-256 password editing, and cross-platform support on macOS, Windows, and Linux."
+            }
+          }
+        ]
+      }
+    ]
   }
   </script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to main content</a>
 
-  <!-- ====================================================================
-       Sticky Top Folio Header
-       ==================================================================== -->
+  <!--Sticky Top Folio Header-->
   <header class="site-header">
     <div class="container header-inner">
-      <a class="brand" href="#" aria-label="PatraPDF home">
+      <a class="brand" href="./" aria-label="PatraPDF home">
         <img class="brand-icon" src="./icon.svg" width="34" height="34" alt="">
         <span class="brand-name">PatraPDF</span>
         <span class="brand-sanskrit" lang="sa" title="Patra (पत्र): Sanskrit for leaf, page, or document">पत्र</span>
@@ -87,9 +185,10 @@
         <ul class="nav-links">
           <li><a href="#features">Capabilities</a></li>
           <li><a href="#scanner">Scan Clean-Up</a></li>
-          <li><a href="#privacy">True Redaction</a></li>
+          <li><a href="#privacy">Redaction</a></li>
           <li><a href="#shortcuts">Shortcuts</a></li>
-          <li><a href="#download">Install</a></li>
+          <li><a href="#download">Download</a></li>
+          <li><a href="#faq">FAQ</a></li>
         </ul>
 
         <div class="header-actions">
@@ -115,23 +214,21 @@
   </header>
 
   <main id="main">
-    <!-- ====================================================================
-         Hero — Editorial Desk & Interactive Document Stage
-         ==================================================================== -->
+    <!--Hero: Editorial Desk & Interactive Document Stage-->
     <section class="hero">
       <div class="container">
         <div class="hero-top">
           <div class="eyebrow-row">
             <span class="eyebrow-devanagari" lang="sa">पत्र</span>
-            <span><em>Patra</em> — Sanskrit for leaf, page &amp; document</span>
+            <span><em>Patra</em>: Sanskrit for leaf, page &amp; document</span>
             <span class="eyebrow-dot" aria-hidden="true"></span>
             <span>Rust + GPUI · MIT Licensed</span>
           </div>
 
           <h1 class="hero-title">
-            Fill in, sign, redact, and straighten PDFs —
+            A fast, free offline PDF editor to fill in, sign, redact, and
             <em>
-              on your own computer.
+              straighten pages locally.
               <svg class="signature-underline" viewBox="0 0 260 16" preserveAspectRatio="none" aria-hidden="true">
                 <path d="M3 12 C 58 3, 128 15, 192 7 C 218 4, 240 8, 257 6"/>
               </svg>
@@ -139,7 +236,7 @@
           </h1>
 
           <p class="hero-subtitle">
-            A small, fast native desktop app for macOS, Windows, and Linux. Type into form fields, place signatures with their paper background stripped away, scrub redacted lines out of the file for good, and pull angled phone photos square. Nothing is ever uploaded.
+            A small native desktop app for macOS, Windows, and Linux. Type into PDF form fields, place signatures with their paper background stripped away, remove redacted lines from the file for good, and pull angled phone photos square. Nothing is ever uploaded.
           </p>
 
           <div class="download-cluster">
@@ -176,13 +273,21 @@
           <span class="crop-mark br" aria-hidden="true"></span>
 
           <div class="screenshot-viewport">
-            <img
-              src="./fill-and-sign.png"
-              width="1760"
-              height="1277"
-              alt="A loan form open in PatraPDF, filled in, ticked, highlighted, redacted in black, circled in red, and signed with a blue cursive signature"
-              fetchpriority="high"
-            >
+            <picture>
+              <source
+                type="image/webp"
+                srcset="./fill-and-sign-880.webp 880w, ./fill-and-sign.webp 1760w"
+                sizes="(max-width: 920px) 94vw, 1112px"
+              >
+              <img
+                src="./fill-and-sign.png"
+                width="1760"
+                height="1277"
+                alt="A loan form open in PatraPDF, filled in, ticked, highlighted, redacted in black, circled in red, and signed with a blue cursive signature"
+                fetchpriority="high"
+                decoding="async"
+              >
+            </picture>
             <!-- 5 Precision Inspection Hotspots -->
             <button class="hotspot-pin" type="button" style="left: 33.0%; top: 31.6%;" data-callout="1" aria-pressed="true" aria-label="Inspect fillable form fields">1</button>
             <button class="hotspot-pin" type="button" style="left: 48.8%; top: 50.8%;" data-callout="2" aria-pressed="false" aria-label="Inspect highlights and shape annotations">2</button>
@@ -212,7 +317,7 @@
 
             <div class="callout-detail" aria-live="polite">
               <div id="callout-detail-text">
-                <strong>Fillable AcroForm fields.</strong> Type directly into a PDF's own text boxes, tick checkboxes, and choose from lists — the saved copy remains a live fillable form.
+                <strong>Fillable AcroForm fields.</strong> Type directly into a PDF's own text boxes, tick checkboxes, and choose from lists; the saved copy remains a live fillable form.
               </div>
               <span class="callout-shortcut" id="callout-detail-kbd">Tab / ⇧Tab</span>
             </div>
@@ -221,9 +326,7 @@
       </div>
     </section>
 
-    <!-- ====================================================================
-         Zero-Cloud Proof Ledger Strip
-         ==================================================================== -->
+    <!--Zero-Cloud Proof Ledger Strip-->
     <section class="proof-strip" aria-label="Key principles">
       <div class="container proof-grid">
         <div class="proof-cell">
@@ -249,17 +352,15 @@
       </div>
     </section>
 
-    <!-- ====================================================================
-         § 01 — Craft & Capabilities Bento Ledger
-         ==================================================================== -->
+    <!--§ 01 · Craft & Capabilities Bento Ledger-->
     <section class="folio-section" id="features">
       <div class="container">
         <div class="section-header">
-          <div class="folio-tag">§ 01 — Capabilities</div>
+          <div class="folio-tag">§ 01 · Capabilities</div>
           <div class="section-heading-group">
-            <h2>Everything a desk needs for everyday paperwork, without the bloat.</h2>
+            <h2>Fill PDF forms, sign documents, and merge pages without the bloat.</h2>
             <p>
-              Built for the documents people actually receive: flattened scans, interactive government and bank forms, multi-page contracts, and password-locked statements.
+              Built for the documents people deal with every week: flattened scans, interactive government and bank forms, multi-page contracts, and password-locked statements.
             </p>
           </div>
         </div>
@@ -269,7 +370,7 @@
           <article class="bento-card span-7">
             <div>
               <span class="card-eyebrow">Forms &amp; Freeform Fields</span>
-              <h3>Fill native PDF fields — or type anywhere on a flat page</h3>
+              <h3>Fill native AcroForm PDF fields, or type anywhere on a flat page</h3>
               <p>
                 When a PDF carries its own AcroForm inputs, type right into them, tick its checkboxes, and pick from its dropdowns; your saved copy stays a fillable form. When a document is just flat lines, place text boxes, formatted dates, and checkmarks anywhere with single-point arrow-key nudging.
               </p>
@@ -295,9 +396,9 @@
           <article class="bento-card span-5">
             <div>
               <span class="card-eyebrow">Handwritten Ink</span>
-              <h3>Drop a photo of your signature; the paper vanishes</h3>
+              <h3>Sign PDFs from a photo; the paper background vanishes</h3>
               <p>
-                Snap your signature on paper as a PNG or JPG. PatraPDF lifts the ink cleanly off uneven paper lighting and keeps a local signature drawer ready to drag onto any document.
+                Snap your signature on paper as a PNG or JPG. PatraPDF lifts the ink cleanly off uneven paper lighting and keeps a local signature library ready to drag onto any page.
               </p>
             </div>
             <div class="specimen-box">
@@ -313,7 +414,7 @@
           <article class="bento-card span-4">
             <div>
               <span class="card-eyebrow">Markup &amp; Copy</span>
-              <h3>Highlight, draw, circle, and select text</h3>
+              <h3>Highlight, annotate, draw shapes, and copy PDF text</h3>
               <p>
                 Highlight passages, sketch freehand with a pen, or add rectangles, ovals, lines, and arrows in your choice of colour and stroke width. Need text out? Drag or double-click with Select Text to copy, or step through matches with Find.
               </p>
@@ -330,7 +431,7 @@
           <article class="bento-card span-4">
             <div>
               <span class="card-eyebrow">Structure &amp; Protection</span>
-              <h3>Merge, rotate, watermark, and lock</h3>
+              <h3>Merge, reorder, rotate, watermark, and password-protect PDFs</h3>
               <p>
                 Reorder or delete pages from the thumbnail rail, rotate left or right, pull specific pages (<code>1-3, 5</code>) in from another PDF, stamp a watermark across every sheet, or encrypt any saved copy with AES-256.
               </p>
@@ -347,9 +448,9 @@
           <article class="bento-card span-4">
             <div>
               <span class="card-eyebrow">Desktop Workflow</span>
-              <h3>Paste finished PDFs straight into mail or chat</h3>
+              <h3>Copy finished PDFs straight to your clipboard or print natively</h3>
               <p>
-                Copy the finished PDF itself to your clipboard (<kbd data-mac="⇧⌘C" data-pc="Ctrl+Shift+C">⇧⌘C</kbd>) and paste directly into an email, chat, or folder — no throwaway files on your Desktop. Reopen recent documents with every placed item still editable.
+                Copy the finished PDF itself to your clipboard (<kbd data-mac="⇧⌘C" data-pc="Ctrl+Shift+C">⇧⌘C</kbd>) and paste directly into an email, chat, or folder without leaving temporary files on your Desktop. Reopen recent documents with every placed item still editable.
               </p>
             </div>
             <div class="chip-list">
@@ -362,17 +463,15 @@
       </div>
     </section>
 
-    <!-- ====================================================================
-         § 02 — Interactive Before / After Scan Clean-Up
-         ==================================================================== -->
+    <!--§ 02 · Interactive Before / After Scan Clean-Up-->
     <section class="folio-section" id="scanner">
       <div class="container">
         <div class="section-header">
-          <div class="folio-tag">§ 02 — Scan Clean-Up</div>
+          <div class="folio-tag">§ 02 · Scan Clean-Up</div>
           <div class="section-heading-group">
-            <h2>Photographed at an angle under desk light. Saved square and paper-white.</h2>
+            <h2>Clean up scanned PDFs and straighten angled phone photos.</h2>
             <p>
-              Press <kbd data-mac="⌘K" data-pc="Ctrl+K">⌘K</kbd> to drag a page's four corners around what you want to keep. PatraPDF pulls perspective straight, lifts off shadows, and discards everything outside the crop from the saved file.
+              Press <kbd data-mac="⌘K" data-pc="Ctrl+K">⌘K</kbd> to drag a page's four corners around what you want to keep. PatraPDF pulls perspective straight, lifts off shadows, and discards everything outside the crop from the saved PDF.
             </p>
           </div>
         </div>
@@ -396,22 +495,39 @@
           </div>
 
           <div class="compare-stage" id="compare-stage">
-            <img
-              class="compare-img compare-after"
-              src="./scan-cleaned.png"
-              width="1240"
-              height="900"
-              loading="lazy"
-              alt="The rental agreement pulled square with crisp white paper, dark legible text, and a clean red PAID stamp"
-            >
-            <img
-              class="compare-img compare-before"
-              src="./scan-crop.png"
-              width="1240"
-              height="900"
-              loading="lazy"
-              alt="Cropping an angled dim photo of a rental agreement using four corner handles in PatraPDF"
-            >
+            <picture class="compare-picture compare-after">
+              <source
+                type="image/webp"
+                srcset="./scan-cleaned-620.webp 620w, ./scan-cleaned.webp 1240w"
+                sizes="(max-width: 920px) 94vw, 1112px"
+              >
+              <img
+                class="compare-img"
+                src="./scan-cleaned.png"
+                width="1240"
+                height="900"
+                loading="lazy"
+                decoding="async"
+                alt="The rental agreement PDF page pulled square with crisp white paper, dark legible text, and a clean red PAID stamp"
+              >
+            </picture>
+
+            <picture class="compare-picture compare-before">
+              <source
+                type="image/webp"
+                srcset="./scan-crop-620.webp 620w, ./scan-crop.webp 1240w"
+                sizes="(max-width: 920px) 94vw, 1112px"
+              >
+              <img
+                class="compare-img"
+                src="./scan-crop.png"
+                width="1240"
+                height="900"
+                loading="lazy"
+                decoding="async"
+                alt="Cropping an angled dim photo of a rental agreement PDF using four corner handles in PatraPDF"
+              >
+            </picture>
 
             <span class="compare-badge compare-badge-left">Before · Angled photo + corner handles</span>
             <span class="compare-badge compare-badge-right">After · Pulled square &amp; whitened</span>
@@ -438,7 +554,7 @@
           <div class="scanner-footnotes">
             <div class="scanner-step">
               <strong>1. Drag the four corners</strong>
-              Frame just the sheet — skewed tables and trapezoidal camera angles are perspective-rectified automatically.
+              Frame only the sheet: skewed tables and trapezoidal camera angles are perspective-rectified automatically.
             </div>
             <div class="scanner-step">
               <strong>2. Whiten paper &amp; erase shadows</strong>
@@ -446,24 +562,22 @@
             </div>
             <div class="scanner-step">
               <strong>3. Cropped margins are gone</strong>
-              Cleaned pages save as flat pictures of themselves — desk clutter outside your crop is never stored in the output PDF.
+              Cleaned pages save as flat pictures of themselves, so desk clutter outside your crop is never kept in the output PDF.
             </div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- ====================================================================
-         § 03 — True Redaction X-Ray & Signed Self-Updater
-         ==================================================================== -->
+    <!--§ 03 · True Redaction X-Ray & Signed Self-Updater-->
     <section class="folio-section" id="privacy">
       <div class="container">
         <div class="section-header">
-          <div class="folio-tag">§ 03 — Privacy &amp; Trust</div>
+          <div class="folio-tag">§ 03 · Privacy &amp; Redaction</div>
           <div class="section-heading-group">
-            <h2>Covered is not redacted. Removed is.</h2>
+            <h2>Permanent PDF redaction: removed from the file, not just covered.</h2>
             <p>
-              Drawing a black rectangle over sensitive numbers leaves the text right underneath for anyone to copy and paste. PatraPDF strips redacted content — and every copy of redacted or deleted form values — out of the saved file.
+              Drawing a black rectangle over sensitive numbers leaves the text right underneath for anyone to select and copy. PatraPDF strips redacted content, along with every copy of redacted or deleted form values, out of the saved PDF.
             </p>
           </div>
         </div>
@@ -475,7 +589,7 @@
               <div class="xray-header">
                 <div>
                   <span class="card-eyebrow">Interactive PDF Stream X-Ray</span>
-                  <h3 style="font-family: var(--font-serif); font-size: 1.4rem; font-weight: 500; margin: 4px 0 0;">Inspect what remains inside the file</h3>
+                  <h3 style="font-family: var(--font-serif); font-size: 1.4rem; font-weight: 500; margin: 4px 0 0;">Inspect what remains inside the saved PDF</h3>
                 </div>
                 <div class="xray-switch" role="tablist" aria-label="Compare redaction behavior">
                   <button class="xray-btn" type="button" role="tab" data-xray="patrapdf" aria-selected="true">PatraPDF</button>
@@ -506,7 +620,7 @@
           <div class="minisign-panel">
             <div>
               <span class="card-eyebrow">Cryptographic Release Integrity</span>
-              <h3 style="font-family: var(--font-serif); font-size: 1.4rem; font-weight: 500; margin: 6px 0 10px;">Automatic updates, verified before a single file is touched</h3>
+              <h3 style="font-family: var(--font-serif); font-size: 1.4rem; font-weight: 500; margin: 6px 0 10px;">Signed automatic updates, verified before a single file is touched</h3>
               <p style="font-size: 0.94rem; color: var(--ink-secondary); margin: 0 0 16px;">
                 On macOS, Windows (installer and portable), and the Linux AppImage, PatraPDF checks GitHub Releases in the background and refuses to install anything unless three checks pass:
               </p>
@@ -533,17 +647,15 @@
       </div>
     </section>
 
-    <!-- ====================================================================
-         § 04 — Any Language & Keyboard Shortcuts
-         ==================================================================== -->
+    <!--§ 04 · Any Language & Keyboard Shortcuts-->
     <section class="folio-section" id="shortcuts">
       <div class="container">
         <div class="section-header">
-          <div class="folio-tag">§ 04 — Scripts &amp; Keys</div>
+          <div class="folio-tag">§ 04 · Scripts &amp; Keys</div>
           <div class="section-heading-group">
-            <h2>Every script on your machine. Every tool under your fingers.</h2>
+            <h2>Multilingual PDF editing and full keyboard control.</h2>
             <p>
-              Write in Latin, Devanagari, CJK, Arabic, Hebrew, Thai, and more with your system's installed fonts and input methods — and drive the entire editor from native menus or the keyboard.
+              Type into PDFs in Latin, Devanagari, Chinese, Japanese, Korean, Arabic, Hebrew, Thai, and more using your computer's installed fonts and input methods, and drive every tool from native menus or the keyboard.
             </p>
           </div>
         </div>
@@ -585,7 +697,7 @@
             </div>
           </div>
           <p style="margin: 0; font-size: 0.91rem; color: var(--ink-secondary);">
-            Shaped with <code>rustybuzz</code> and <code>unicode-bidi</code>, subsetted cleanly into the saved PDF with <code>subsetter</code>, and matched automatically against fonts installed on your computer — including fallback rendering for PDFs that reference CJK fonts without embedding them.
+            Shaped with <code>rustybuzz</code> and <code>unicode-bidi</code>, subsetted cleanly into the saved PDF with <code>subsetter</code>, and matched automatically against fonts installed on your computer, including fallback rendering when a PDF names a CJK font without embedding it.
           </p>
         </div>
 
@@ -593,7 +705,7 @@
         <div class="shortcuts-card">
           <div class="shortcuts-toolbar">
             <div>
-              <h3>Keyboard Reference</h3>
+              <h3>Keyboard shortcuts for macOS, Windows, and Linux</h3>
               <span style="font-size: 0.85rem; color: var(--ink-muted);">Open anytime in the app with <kbd data-mac="⌘/" data-pc="Ctrl+/">⌘/</kbd> (or <kbd>F10</kbd> for the window menu bar on Windows &amp; Linux).</span>
             </div>
 
@@ -647,17 +759,15 @@
       </div>
     </section>
 
-    <!-- ====================================================================
-         § 05 — Downloads, Build from Source & Honest Scope
-         ==================================================================== -->
+    <!--§ 05 · Downloads, Build from Source & Honest Scope-->
     <section class="folio-section" id="download">
       <div class="container">
         <div class="section-header">
-          <div class="folio-tag">§ 05 — Install</div>
+          <div class="folio-tag">§ 05 · Download</div>
           <div class="section-heading-group">
-            <h2>Pick the package for your system.</h2>
+            <h2>Download PatraPDF for macOS, Windows, and Linux.</h2>
             <p>
-              Signed binaries for macOS, Windows, and Linux from the <a href="https://github.com/guptap504/patrapdf/releases/latest" style="color: var(--cobalt); border-bottom: 1px solid var(--cobalt-ring);">latest GitHub release</a> (<span data-version>v0.8.1</span>), or build directly with Cargo.
+              Signed binaries from the <a href="https://github.com/guptap504/patrapdf/releases/latest" style="color: var(--cobalt); border-bottom: 1px solid var(--cobalt-ring);">latest GitHub release</a> (<span data-version>v0.8.1</span>), or build from source with Cargo.
             </p>
           </div>
         </div>
@@ -678,7 +788,7 @@
 
               <div class="pkg-links" style="margin-top: 16px;">
                 <a class="pkg-link" data-asset="macos-arm64" href="https://github.com/guptap504/patrapdf/releases/download/v0.8.1/PatraPDF-0.8.1-macos-arm64.dmg">
-                  <span>Apple Silicon (M1–M4)</span>
+                  <span>Apple Silicon (M1 to M4)</span>
                   <span class="pkg-meta" data-asset-size="macos-arm64" data-label=".dmg">.dmg</span>
                 </a>
                 <a class="pkg-link" data-asset="macos-x86_64" href="https://github.com/guptap504/patrapdf/releases/download/v0.8.1/PatraPDF-0.8.1-macos-x86_64.dmg">
@@ -719,7 +829,7 @@
             </div>
 
             <p class="platform-note">
-              Installs for your user account without needing administrator rights, and adds PatraPDF under <em>Open with</em> for PDFs without taking over your default PDF viewer. Both installer and portable builds self-update.
+              Installs for your user account without administrator rights, and adds PatraPDF under <em>Open with</em> for PDFs without taking over your default PDF viewer. Both installer and portable builds self-update.
             </p>
           </div>
 
@@ -763,7 +873,7 @@
         <div class="source-and-scope">
           <div class="terminal-card">
             <span class="card-eyebrow">From Source · Rust 1.85+</span>
-            <h3>Build and run with Cargo</h3>
+            <h3>Build from source with Cargo</h3>
             <p style="margin: 0; font-size: 0.91rem; color: var(--ink-secondary);">
               Clone the repository and compile a native release binary in one step:
             </p>
@@ -786,14 +896,14 @@ cargo run --release <span class="code-muted">-- path/to/form.pdf</span></code>
 
           <div class="scope-card">
             <span class="card-eyebrow">Plain-Spoken Scope</span>
-            <h3>What PatraPDF does not do yet</h3>
+            <h3>What PatraPDF does not support yet</h3>
             <p style="margin: 0; font-size: 0.91rem; color: var(--ink-secondary);">
               Good tools are clear about their boundaries:
             </p>
             <ul class="scope-list">
               <li>Cryptographic digital signatures (PKCS#7), and signature, password, file-picker, or button form widgets.</li>
               <li>XFA-only forms (where an XFA file also carries AcroForm fields, those are filled in).</li>
-              <li>Filling form fields on pages merged in from a second PDF — they are kept visually as they look.</li>
+              <li>Filling form fields on pages merged in from a second PDF: they are kept visually as they look.</li>
               <li>Finding or selecting text you placed yourself or text inside a scan (Find and Select Text read the document's own text).</li>
               <li>Emoji and characters drawn only by colour fonts (saving reports them rather than dropping them silently).</li>
             </ul>
@@ -801,11 +911,86 @@ cargo run --release <span class="code-muted">-- path/to/form.pdf</span></code>
         </div>
       </div>
     </section>
+
+    <!--§ 06 · Frequently Asked Questions-->
+    <section class="folio-section" id="faq">
+      <div class="container">
+        <div class="section-header">
+          <div class="folio-tag">§ 06 · FAQ</div>
+          <div class="section-heading-group">
+            <h2>Frequently asked questions about PatraPDF.</h2>
+            <p>
+              Plain answers about offline privacy, permanent PDF redaction, fillable forms, and platform packages.
+            </p>
+          </div>
+        </div>
+
+        <div class="faq-list">
+          <details class="faq-item" open>
+            <summary>
+              <span>Is PatraPDF completely free and offline?</span>
+              <span class="faq-chevron" aria-hidden="true">+</span>
+            </summary>
+            <div class="faq-answer">
+              <p>
+                Yes. PatraPDF is free, open-source software released under the MIT license, with no accounts, trials, watermarks, or telemetry. All PDF rendering, form filling, signing, redaction, and scan clean-up happen locally on your computer; only the optional release updater contacts GitHub Releases.
+              </p>
+            </div>
+          </details>
+
+          <details class="faq-item" open>
+            <summary>
+              <span>Does redacting in PatraPDF permanently remove the underlying PDF text?</span>
+              <span class="faq-chevron" aria-hidden="true">+</span>
+            </summary>
+            <div class="faq-answer">
+              <p>
+                Yes. Unlike drawing a black rectangle annotation over a line, PatraPDF removes the underlying glyphs, vector paths, cropped scan margins, and every stored copy of redacted or deleted AcroForm field values from the saved PDF file.
+              </p>
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary>
+              <span>Do filled PDF forms stay editable after saving?</span>
+              <span class="faq-chevron" aria-hidden="true">+</span>
+            </summary>
+            <div class="faq-answer">
+              <p>
+                Yes. When you type into a PDF's own AcroForm text fields, tick its checkboxes, or choose from its lists, the saved copy remains a fillable form. Recent documents reopened from PatraPDF also keep your placed text boxes, dates, and signatures editable.
+              </p>
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary>
+              <span>Why does macOS ask to right-click and choose Open on the first launch?</span>
+              <span class="faq-chevron" aria-hidden="true">+</span>
+            </summary>
+            <div class="faq-answer">
+              <p>
+                macOS release builds are ad-hoc signed without a paid Apple Developer ID certificate. On first launch, right-click <strong>PatraPDF.app</strong> and choose <strong>Open</strong> (or allow it in <em>System Settings → Privacy &amp; Security</em>). Subsequent in-app updates verify SHA-256 checksums against the compiled-in Minisign public key.
+              </p>
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary>
+              <span>How does PatraPDF compare to online PDF editors or built-in viewers?</span>
+              <span class="faq-chevron" aria-hidden="true">+</span>
+            </summary>
+            <div class="faq-answer">
+              <p>
+                Online PDF tools require uploading private tax forms, leases, or IDs to a third-party server and often gate downloads behind subscriptions. Built-in viewers handle basic reading, whereas PatraPDF combines true content-stream redaction, perspective scan straightening and whitening, automatic paper removal for signature photos, AES-256 password editing, and identical cross-platform workflows on macOS, Windows, and Linux.
+              </p>
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
   </main>
 
-  <!-- ====================================================================
-       Colophon Footer
-       ==================================================================== -->
+  <!--Colophon Footer-->
   <footer class="site-footer">
     <div class="container footer-inner">
       <div class="footer-left">

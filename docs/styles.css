@@ -557,6 +557,12 @@ button {
   aspect-ratio: 1760 / 1277;
 }
 
+.screenshot-viewport picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
 .screenshot-viewport img {
   width: 100%;
   height: 100%;
@@ -1055,9 +1061,16 @@ button {
   touch-action: pan-y;
 }
 
-.compare-img {
+.compare-picture {
   position: absolute;
   inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.compare-img {
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -1677,6 +1690,67 @@ kbd {
   gap: 8px;
   font-size: 0.89rem;
   color: var(--ink-secondary);
+}
+
+/* ==========================================================================
+   § 06 · Frequently Asked Questions
+   ========================================================================== */
+
+.faq-list {
+  display: grid;
+  gap: 12px;
+  max-width: 860px;
+}
+
+.faq-item {
+  background: var(--paper-sheet);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--sheet-shadow);
+  overflow: hidden;
+}
+
+.faq-item summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 18px 22px;
+  font-family: var(--font-serif);
+  font-size: 1.22rem;
+  font-weight: 500;
+  color: var(--ink-primary);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.faq-item summary::-webkit-details-marker {
+  display: none;
+}
+
+.faq-chevron {
+  font-family: var(--font-mono);
+  font-size: 1rem;
+  color: var(--cobalt);
+  flex-shrink: 0;
+  transition: transform 0.18s ease;
+}
+
+.faq-item[open] .faq-chevron {
+  transform: rotate(45deg);
+}
+
+.faq-answer {
+  padding: 0 22px 20px;
+  font-size: 0.95rem;
+  line-height: 1.65;
+  color: var(--ink-secondary);
+  border-top: 1px dashed var(--rule);
+  padding-top: 14px;
+}
+
+.faq-answer p {
+  margin: 0;
 }
 
 /* ==========================================================================

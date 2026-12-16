@@ -37,7 +37,7 @@ A photographed page, cropped by its corners, then straightened and enhanced:
 
 ## Install
 
-Download the package for your system from the [latest release](https://github.com/guptap504/patrapdf/releases/latest).
+Download the package for your system from the [website](https://guptap504.github.io/patrapdf/) or the [latest release](https://github.com/guptap504/patrapdf/releases/latest).
 
 ## Build from source
 

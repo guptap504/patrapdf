@@ -1,5 +1,5 @@
 /* ==========================================================================
-   PatraPDF Landing Page — Progressive Enhancement & Interactive Controls
+   PatraPDF Landing Page: Progressive Enhancement & Interactive Controls
    ========================================================================== */
 
 (() => {
@@ -258,7 +258,7 @@
   const CALLOUTS = {
     "1": {
       title: "Fillable AcroForm fields.",
-      body: "Type directly into a PDF's own text boxes, tick checkboxes, and choose from lists — the saved copy remains a live fillable form.",
+      body: "Type directly into a PDF's own text boxes, tick checkboxes, and choose from lists; the saved copy remains a live fillable form.",
       mac: "Tab / ⇧Tab",
       pc: "Tab / Shift+Tab",
     },
@@ -270,7 +270,7 @@
     },
     "3": {
       title: "True content-stream redaction.",
-      body: "Cover sensitive text or IDs in black or white; everything underneath — and every copy of redacted form values — is stripped from the saved file.",
+      body: "Cover sensitive text or IDs in black or white; everything underneath, along with every copy of redacted form values, is stripped from the saved file.",
       mac: "⌘S saves clean copy",
       pc: "Ctrl+S saves clean copy",
     },
