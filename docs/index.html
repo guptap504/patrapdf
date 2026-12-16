@@ -35,9 +35,10 @@
     rel="preload"
     as="image"
     type="image/webp"
-    href="./fill-and-sign.webp"
-    imagesrcset="./fill-and-sign-880.webp 880w, ./fill-and-sign.webp 1760w"
-    imagesizes="(max-width: 920px) 94vw, 1112px"
+    fetchpriority="high"
+    href="./fill-and-sign-1100.webp"
+    imagesrcset="./fill-and-sign-640.webp 640w, ./fill-and-sign-880.webp 880w, ./fill-and-sign-1100.webp 1100w, ./fill-and-sign.webp 1760w"
+    imagesizes="(max-width: 600px) calc(100vw - 52px), (max-width: 1200px) calc(100vw - 88px), 1070px"
   >
 
   <!-- Non-Render-Blocking Typography (with 2-character subset for पत्र) -->
@@ -177,7 +178,7 @@
   <!--Sticky Top Folio Header-->
   <header class="site-header">
     <div class="container header-inner">
-      <a class="brand" href="./" aria-label="PatraPDF home">
+      <a class="brand" href="./">
         <img class="brand-icon" src="./icon.svg" width="34" height="34" alt="">
         <span class="brand-name">PatraPDF</span>
         <span class="brand-sanskrit" lang="sa" title="Patra (पत्र): Sanskrit for leaf, page, or document">पत्र</span>
@@ -279,8 +280,8 @@
             <picture>
               <source
                 type="image/webp"
-                srcset="./fill-and-sign-880.webp 880w, ./fill-and-sign.webp 1760w"
-                sizes="(max-width: 920px) 94vw, 1112px"
+                srcset="./fill-and-sign-640.webp 640w, ./fill-and-sign-880.webp 880w, ./fill-and-sign-1100.webp 1100w, ./fill-and-sign.webp 1760w"
+                sizes="(max-width: 600px) calc(100vw - 52px), (max-width: 1200px) calc(100vw - 88px), 1070px"
               >
               <img
                 src="./fill-and-sign.png"
@@ -292,11 +293,11 @@
               >
             </picture>
             <!-- 5 Precision Inspection Hotspots -->
-            <button class="hotspot-pin" type="button" style="left: 33.0%; top: 31.6%;" data-callout="1" aria-pressed="true" aria-label="Inspect fillable form fields">1</button>
-            <button class="hotspot-pin" type="button" style="left: 48.8%; top: 50.8%;" data-callout="2" aria-pressed="false" aria-label="Inspect highlights and shape annotations">2</button>
-            <button class="hotspot-pin" type="button" style="left: 72.4%; top: 37.6%;" data-callout="3" aria-pressed="false" aria-label="Inspect true redaction">3</button>
-            <button class="hotspot-pin" type="button" style="left: 36.8%; top: 60.5%;" data-callout="4" aria-pressed="false" aria-label="Inspect transparent-background signature">4</button>
-            <button class="hotspot-pin" type="button" style="left: 94.0%; top: 15.8%;" data-callout="5" aria-pressed="false" aria-label="Inspect page thumbnails and merge">5</button>
+            <button class="hotspot-pin" type="button" style="left: 33.0%; top: 31.6%;" data-callout="1" aria-pressed="true" aria-label="1: Inspect fillable form fields">1</button>
+            <button class="hotspot-pin" type="button" style="left: 48.8%; top: 50.8%;" data-callout="2" aria-pressed="false" aria-label="2: Inspect highlights and shape annotations">2</button>
+            <button class="hotspot-pin" type="button" style="left: 72.4%; top: 37.6%;" data-callout="3" aria-pressed="false" aria-label="3: Inspect true redaction">3</button>
+            <button class="hotspot-pin" type="button" style="left: 36.8%; top: 60.5%;" data-callout="4" aria-pressed="false" aria-label="4: Inspect transparent-background signature">4</button>
+            <button class="hotspot-pin" type="button" style="left: 94.0%; top: 15.8%;" data-callout="5" aria-pressed="false" aria-label="5: Inspect page thumbnails and merge">5</button>
           </div>
 
           <div class="stage-ledger">
@@ -501,8 +502,8 @@
             <picture class="compare-picture compare-after">
               <source
                 type="image/webp"
-                srcset="./scan-cleaned-620.webp 620w, ./scan-cleaned.webp 1240w"
-                sizes="(max-width: 920px) 94vw, 1112px"
+                srcset="./scan-cleaned-620.webp 620w, ./scan-cleaned-1080.webp 1080w, ./scan-cleaned.webp 1240w"
+                sizes="(max-width: 600px) calc(100vw - 52px), (max-width: 1200px) calc(100vw - 92px), 1066px"
               >
               <img
                 class="compare-img"
@@ -518,8 +519,8 @@
             <picture class="compare-picture compare-before">
               <source
                 type="image/webp"
-                srcset="./scan-crop-620.webp 620w, ./scan-crop.webp 1240w"
-                sizes="(max-width: 920px) 94vw, 1112px"
+                srcset="./scan-crop-620.webp 620w, ./scan-crop-1080.webp 1080w, ./scan-crop.webp 1240w"
+                sizes="(max-width: 600px) calc(100vw - 52px), (max-width: 1200px) calc(100vw - 92px), 1066px"
               >
               <img
                 class="compare-img"

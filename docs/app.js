@@ -162,10 +162,7 @@
       primaryBtn.setAttribute("data-asset", detected.primaryAsset);
       primaryBtn.setAttribute("href", assetUrls[detected.primaryAsset]);
       primaryLabel.textContent = cfg.label;
-      const sizeSuffix = assetSizes[detected.primaryAsset]
-        ? ` · ${assetSizes[detected.primaryAsset]}`
-        : "";
-      primaryMeta.textContent = `${cfg.meta}${sizeSuffix}`;
+      primaryMeta.textContent = cfg.meta;
     }
 
     if (subline) {

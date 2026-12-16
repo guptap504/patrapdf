@@ -1,28 +1,41 @@
-/* ==========================================================================
-   PatraPDF — Archival Paper & Cobalt Fountain Ink
-   Landing page stylesheet for GitHub Pages (zero build step)
-   ========================================================================== */
+/* PatraPDF: Archival Paper & Cobalt Fountain Ink */
+@font-face {
+  font-family: "Newsreader Fallback";
+  src: local("Georgia"), local("Times New Roman");
+  size-adjust: 94.5%;
+  ascent-override: 99%;
+  descent-override: 25%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Figtree Fallback";
+  src: local("Helvetica Neue"), local("Arial");
+  size-adjust: 100%;
+  ascent-override: 97%;
+  descent-override: 24%;
+  line-gap-override: 0%;
+}
 
 :root {
-  /* Archival Cotton Paper (Light Theme — Default) */
   --paper-bg: #f5f1e8;
   --paper-sheet: #fcfaf5;
   --paper-sunken: #ebe5d8;
   --paper-tint: #f0eadc;
   --ink-primary: #161920;
-  --ink-secondary: #484f5e;
-  --ink-muted: #727988;
-  --cobalt: #1e4fd6;
-  --cobalt-hover: #173fae;
-  --cobalt-soft: rgba(30, 79, 214, 0.09);
-  --cobalt-ring: rgba(30, 79, 214, 0.28);
+  --ink-secondary: #434a58;
+  --ink-muted: #505764;
+  --cobalt: #1b49c8;
+  --cobalt-hover: #1539a0;
+  --cobalt-soft: rgba(27, 73, 200, 0.09);
+  --cobalt-ring: rgba(27, 73, 200, 0.28);
   --nib-amber: #d88b08;
   --nib-amber-bright: #ffb224;
   --nib-soft: rgba(216, 139, 8, 0.13);
-  --stamp-crimson: #b83227;
-  --stamp-soft: rgba(184, 50, 39, 0.1);
-  --emerald-ok: #177245;
-  --emerald-soft: rgba(23, 114, 69, 0.11);
+  --stamp-crimson: #a82a20;
+  --stamp-soft: rgba(168, 42, 32, 0.1);
+  --emerald-ok: #14663d;
+  --emerald-soft: rgba(20, 102, 61, 0.11);
   --rule: rgba(22, 25, 32, 0.11);
   --rule-strong: rgba(22, 25, 32, 0.22);
   --keycap-bg: #ffffff;
@@ -36,14 +49,10 @@
     0 0 0 1px rgba(22, 25, 32, 0.16);
   --nav-glass: rgba(245, 241, 232, 0.84);
   --grain-opacity: 0.032;
-
-  /* Typography */
-  --font-serif: "Newsreader", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
-  --font-sans: "Figtree", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-serif: "Newsreader", "Newsreader Fallback", "Iowan Old Style", Georgia, serif;
+  --font-sans: "Figtree", "Figtree Fallback", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   --font-devanagari: "Tiro Devanagari Sanskrit", "Kohinoor Devanagari", "Noto Serif Devanagari", serif;
-
-  /* Layout */
   --container-max: 1160px;
   --radius-sm: 6px;
   --radius-md: 12px;
@@ -51,18 +60,17 @@
 }
 
 [data-theme="dark"] {
-  /* Carbon Desk (Matches PatraPDF's GPUI Dark Mode in src/ui.rs) */
   --paper-bg: #121316;
   --paper-sheet: #191b20;
   --paper-sunken: #0d0e11;
   --paper-tint: #15171c;
   --ink-primary: #f2f2f7;
-  --ink-secondary: #a8acb8;
-  --ink-muted: #767b89;
-  --cobalt: #5b95ff;
-  --cobalt-hover: #79a9ff;
-  --cobalt-soft: rgba(91, 149, 255, 0.14);
-  --cobalt-ring: rgba(91, 149, 255, 0.36);
+  --ink-secondary: #b2b6c2;
+  --ink-muted: #9aa1b0;
+  --cobalt: #6ca0ff;
+  --cobalt-hover: #8ab4ff;
+  --cobalt-soft: rgba(108, 160, 255, 0.14);
+  --cobalt-ring: rgba(108, 160, 255, 0.36);
   --nib-amber: #ffb224;
   --nib-amber-bright: #ffc44d;
   --nib-soft: rgba(255, 178, 36, 0.15);
@@ -168,9 +176,7 @@ button {
   padding: 0 24px;
 }
 
-/* ==========================================================================
-   Top Folio Navigation Bar
-   ========================================================================== */
+/* Top Folio Navigation Bar */
 
 .site-header {
   position: sticky;
@@ -304,9 +310,7 @@ button {
   display: inline-block;
 }
 
-/* ==========================================================================
-   Hero Section — Editorial Desk Folio
-   ========================================================================== */
+/* Hero Section — Editorial Desk Folio */
 
 .hero {
   position: relative;
@@ -457,9 +461,12 @@ button {
   font-family: var(--font-mono);
   font-size: 0.75rem;
   font-weight: 400;
-  opacity: 0.86;
+  opacity: 0.92;
   padding-left: 9px;
-  border-left: 1px solid rgba(255, 255, 255, 0.28);
+  border-left: 1px solid rgba(255, 255, 255, 0.32);
+  display: inline-block;
+  min-width: 19ch;
+  text-align: center;
 }
 
 .btn-secondary {
@@ -488,6 +495,7 @@ button {
   align-items: center;
   justify-content: center;
   gap: 8px 16px;
+  min-height: 26px;
   font-size: 0.83rem;
   color: var(--ink-muted);
 }
@@ -495,16 +503,16 @@ button {
 .download-subline a {
   color: var(--cobalt);
   font-weight: 500;
-  border-bottom: 1px dashed var(--cobalt-ring);
+  text-decoration: underline;
+  text-decoration-style: dashed;
+  text-underline-offset: 3px;
 }
 
 .download-subline a:hover {
-  border-bottom-style: solid;
+  text-decoration-style: solid;
 }
 
-/* ==========================================================================
-   Hero Annotated Document Stage (fill-and-sign.png)
-   ========================================================================== */
+/* Hero Annotated Document Stage (fill-and-sign.png) */
 
 .desk-stage {
   position: relative;
@@ -604,7 +612,9 @@ button {
 
 .hotspot-pin:hover,
 .hotspot-pin[aria-pressed="true"] {
-  background: #d88b08;
+  background: #ffb224;
+  color: #161920;
+  border-color: #161920;
   transform: translate(-50%, -50%) scale(1.14);
   z-index: 6;
 }
@@ -695,9 +705,7 @@ button {
   white-space: nowrap;
 }
 
-/* ==========================================================================
-   Zero-Cloud Proof Bar
-   ========================================================================== */
+/* Zero-Cloud Proof Bar */
 
 .proof-strip {
   border-bottom: 1px solid var(--rule);
@@ -741,9 +749,7 @@ button {
   margin: 0;
 }
 
-/* ==========================================================================
-   Section Scaffolding (Editorial Folios)
-   ========================================================================== */
+/* Section Scaffolding (Editorial Folios) */
 
 .folio-section {
   padding: 88px 0;
@@ -793,9 +799,7 @@ button {
   margin: 0;
 }
 
-/* ==========================================================================
-   § 01 — Asymmetric Craft & Capabilities Bento Ledger
-   ========================================================================== */
+/* § 01 — Asymmetric Craft & Capabilities Bento Ledger */
 
 .bento-grid {
   display: grid;
@@ -988,9 +992,7 @@ button {
   color: var(--ink-secondary);
 }
 
-/* ==========================================================================
-   § 02 — Interactive Before / After Scan Clean-Up Slider
-   ========================================================================== */
+/* § 02 — Interactive Before / After Scan Clean-Up Slider */
 
 .scanner-showcase {
   background: var(--paper-sunken);
@@ -1178,9 +1180,7 @@ button {
   margin-bottom: 3px;
 }
 
-/* ==========================================================================
-   § 03 — True Redaction X-Ray & Cryptographic Self-Updater
-   ========================================================================== */
+/* § 03 — True Redaction X-Ray & Cryptographic Self-Updater */
 
 .security-split {
   display: grid;
@@ -1381,9 +1381,7 @@ button {
   gap: 8px;
 }
 
-/* ==========================================================================
-   § 04 — Multilingual Typography Specimen & Keyboard Reference
-   ========================================================================== */
+/* § 04 — Multilingual Typography Specimen & Keyboard Reference */
 
 .script-ribbon {
   background: var(--paper-sheet);
@@ -1525,9 +1523,7 @@ kbd {
   white-space: nowrap;
 }
 
-/* ==========================================================================
-   § 05 — Downloads Matrix, Build from Source & Honest Scope
-   ========================================================================== */
+/* § 05 — Downloads Matrix, Build from Source & Honest Scope */
 
 .platform-grid {
   display: grid;
@@ -1634,6 +1630,13 @@ kbd {
   line-height: 1.55;
 }
 
+.platform-note a,
+.section-heading-group p a {
+  color: var(--cobalt);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 /* Source Build & Scope Bottom Grid */
 .source-and-scope {
   display: grid;
@@ -1692,9 +1695,7 @@ kbd {
   color: var(--ink-secondary);
 }
 
-/* ==========================================================================
-   § 06 · Frequently Asked Questions
-   ========================================================================== */
+/* § 06 · Frequently Asked Questions */
 
 .faq-list {
   display: grid;
@@ -1753,9 +1754,7 @@ kbd {
   margin: 0;
 }
 
-/* ==========================================================================
-   Colophon Footer
-   ========================================================================== */
+/* Colophon Footer */
 
 .site-footer {
   padding: 44px 0 56px;
@@ -1797,9 +1796,7 @@ kbd {
   color: var(--cobalt);
 }
 
-/* ==========================================================================
-   Responsive Breakpoints & Reduced Motion
-   ========================================================================== */
+/* Responsive Breakpoints & Reduced Motion */
 
 @media (max-width: 980px) {
   .section-header {
