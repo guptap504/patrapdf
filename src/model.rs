@@ -83,6 +83,9 @@ pub enum ItemKind {
     Text { text: String, font_size: f32 },
     Image { sig: Arc<Signature> },
     Check,
+    /// An unsigned digital signature form field (`/FT /Sig`) that signing apps
+    /// can fill with a DSC / certificate signature.
+    SignatureField { label: String },
     /// A redaction box. On save, everything under it is removed from the file.
     Redact { fill: RedactFill },
     /// A box of see-through colour, as left by a highlighter pen.
@@ -161,7 +164,7 @@ impl Item {
         let quarters = quarters % 4;
         let [a, b, c, d, e, f] = turn(quarters, width as f64, height as f64).map(|v| v as f32);
         let to = |x: f32, y: f32| (a * x + c * y + e, b * x + d * y + f);
-        if matches!(self.kind, ItemKind::Text { .. } | ItemKind::Image { .. } | ItemKind::Check) {
+        if matches!(self.kind, ItemKind::Text { .. } | ItemKind::Image { .. } | ItemKind::Check | ItemKind::SignatureField { .. }) {
             let (x, y) = to(self.x + self.w / 2., self.y + self.h / 2.);
             (self.x, self.y) = (x - self.w / 2., y - self.h / 2.);
             return;
@@ -197,6 +200,10 @@ impl Item {
 
     pub fn is_redaction(&self) -> bool {
         self.redaction().is_some()
+    }
+
+    pub fn is_signature_field(&self) -> bool {
+        matches!(self.kind, ItemKind::SignatureField { .. })
     }
 
     /// The colour of a redaction box (nothing for other items).
@@ -239,7 +246,14 @@ impl Item {
 
     /// Whether its width and height are resized separately (other items keep their shape).
     pub fn stretches(&self) -> bool {
-        matches!(self.kind, ItemKind::Redact { .. } | ItemKind::Highlight { .. } | ItemKind::Outline { .. } | ItemKind::Stroke { .. })
+        matches!(
+            self.kind,
+            ItemKind::SignatureField { .. }
+                | ItemKind::Redact { .. }
+                | ItemKind::Highlight { .. }
+                | ItemKind::Outline { .. }
+                | ItemKind::Stroke { .. }
+        )
     }
 
     /// The points a stroke runs through, in view space.

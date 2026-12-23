@@ -11,7 +11,7 @@ A small desktop app (Rust + [GPUI](https://gpui.rs)) for filling in, signing, re
 ## Features
 
 - **Fill in forms.** Type into a PDF's own form fields, tick its check boxes and pick from its lists. The saved copy is still a fillable form.
-- **Add to any page.** Place text boxes, dates, checkmarks and signature images anywhere, and keep a library of signatures.
+- **Add to any page.** Place text boxes, dates, checkmarks, digital signature fields (for signing in Adobe Acrobat, DSC or eSign apps) and signature images anywhere, and keep a library of signatures.
 - **Annotate.** Highlight text, draw freehand, and add rectangles, ovals, lines and arrows, in a choice of colours and line widths.
 - **Redact.** Cover anything with a black or white box; what's underneath is removed from the saved file.
 - **Watermark** every page, **delete, reorder or rotate** pages, and **add pages** from another PDF.
@@ -49,7 +49,7 @@ On Debian/Ubuntu, install the system libraries first with `packaging/linux/insta
 
 ## Not yet supported
 
-- Digital signatures, and signature, password, file-picker and button form fields.
+- Signing with a cryptographic certificate directly (you can place unsigned digital signature fields for signing apps), and filling in existing signature, password, file-picker and button form fields.
 - XFA forms. Their AcroForm fields are filled in where the file has them.
 - Filling in form fields on pages added from another PDF. They're kept as they look.
 - Finding or selecting text you added yourself or typed into form fields, or text in a scan: find and Select text read the document's own text.

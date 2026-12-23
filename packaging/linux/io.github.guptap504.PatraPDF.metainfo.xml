@@ -33,6 +33,12 @@
     <mediatype>application/pdf</mediatype>
   </provides>
   <releases>
+    <release version="0.9.0" date="2026-12-23">
+      <description>
+        <p>Place unsigned digital signature fields on any page so Adobe Acrobat, DSC token tools and eSign apps can insert a cryptographic signature right into the box.</p>
+        <p>Click or drag to place a signature field, resize it freely, and double-click to give it a custom label; fields survive redactions on the same page and reopen cleanly from Recents.</p>
+      </description>
+    </release>
     <release version="0.8.1" date="2026-12-03">
       <description>
         <p>Text in a font the PDF names but doesn't carry is drawn in that font where it is installed. Chinese, Japanese and Korean text set in such a font was left out; it is now drawn in an installed font that has it.</p>

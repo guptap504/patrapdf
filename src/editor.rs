@@ -257,6 +257,7 @@ enum Tool {
     Text,
     Date,
     Check,
+    SignatureField,
     Redact,
     Highlight,
     Pen,
@@ -327,6 +328,7 @@ fn tool_label(tool: Tool) -> (&'static str, &'static str) {
         Tool::Text => ("text", "Text"),
         Tool::Date => ("calendar", "Date"),
         Tool::Check => ("check", "Checkmark"),
+        Tool::SignatureField => ("signature-field", "Signature field"),
         Tool::Redact => ("redact", "Redact"),
         Tool::Highlight => ("highlight", "Highlight"),
         Tool::Pen => ("pen", "Draw"),
@@ -345,6 +347,8 @@ const WATERMARK_STRENGTHS: &[(&str, f32)] = &[("Light", 0.12), ("Medium", 0.22),
 const WATERMARK_MAX_CHARS: usize = 40;
 /// A redaction box placed with a click (rather than drawn), in points.
 const DEFAULT_REDACTION: (f32, f32) = (140., 18.);
+/// A digital signature field placed with a click (rather than drawn), in points.
+const DEFAULT_SIGNATURE_FIELD: (f32, f32) = (180., 50.);
 
 /// Everything undo/redo and "discard" restore.
 #[derive(Clone, Default)]
@@ -2727,8 +2731,11 @@ impl Editor {
         if let Some(target) = self.input_target() {
             if let Some(text) = cx.read_from_clipboard().and_then(|c| c.text()) {
                 let text = match target {
-                    // The watermark is one line: the first of what was copied.
+                    // Single-line inputs: take only the first line of what was copied.
                     InputTarget::Watermark => text.lines().next().unwrap_or_default().to_string(),
+                    InputTarget::Item(id) if self.items.iter().any(|i| i.id == id && i.is_signature_field()) => {
+                        text.lines().next().unwrap_or_default().to_string()
+                    }
                     _ => text,
                 };
                 self.replace_input(None, &text, false, cx);
@@ -4084,6 +4091,22 @@ impl Editor {
         cx.notify();
     }
 
+    fn edit_signature_label(&mut self, cx: &mut Context<Self>, f: impl FnOnce(&mut String)) {
+        let Some(id) = self.editing else { return };
+        if !self.typing_checkpointed {
+            self.checkpoint();
+            self.typing_checkpointed = true;
+        }
+        self.mark_dirty();
+        let Some(item) = self.item_mut(id) else { return };
+        let ItemKind::SignatureField { label } = &mut item.kind else { return };
+        f(label);
+        if pdf::needs_installed_fonts(label) {
+            self.load_fonts(cx);
+        }
+        cx.notify();
+    }
+
     fn set_font_size(&mut self, delta: f32, cx: &mut Context<Self>) {
         let target = self.selected;
         let new_size = (self.font_size + delta).clamp(6., 72.);
@@ -4141,6 +4164,20 @@ impl Editor {
                 cx.stop_propagation();
                 self.tool = Tool::Select;
                 let id = self.add_item(page, x, y, 0., 0., ItemKind::Redact { fill: self.redact_fill }, cx);
+                self.drag = Some(DragState {
+                    id,
+                    mode: DragMode::Draw,
+                    start_mouse: event.position,
+                    start: (x, y, 0., 0.),
+                    snapshot: self.snapshot(),
+                    moved: false,
+                    points: Vec::new(),
+                });
+            }
+            Tool::SignatureField => {
+                cx.stop_propagation();
+                self.tool = Tool::Select;
+                let id = self.add_item(page, x, y, 0., 0., ItemKind::SignatureField { label: String::new() }, cx);
                 self.drag = Some(DragState {
                     id,
                     mode: DragMode::Draw,
@@ -4255,6 +4292,10 @@ impl Editor {
                 let s = DEFAULT_CHECK_SIZE;
                 self.add_item(page, x - s / 2., y - s / 2., s, s, ItemKind::Check, cx);
             }
+            Tool::SignatureField => {
+                let (w, h) = DEFAULT_SIGNATURE_FIELD;
+                self.add_item(page, x - w / 2., y - h / 2., w, h, ItemKind::SignatureField { label: String::new() }, cx);
+            }
             Tool::Redact => {
                 let (w, h) = DEFAULT_REDACTION;
                 self.add_item(page, x - w / 2., y - h / 2., w, h, ItemKind::Redact { fill: self.redact_fill }, cx);
@@ -4352,6 +4393,15 @@ impl Editor {
         }
         let Some(item) = self.items.iter().find(|i| i.id == id) else { return };
         let is_text = item.is_text();
+        let edit_sig_label = item.is_signature_field() && mode == DragMode::Move && event.click_count == 2;
+        if edit_sig_label {
+            self.selected = Some(id);
+            self.editing = Some(id);
+            self.typing_checkpointed = false;
+            self.drag = None;
+            cx.notify();
+            return;
+        }
         self.drag = Some(DragState {
             id,
             mode,
@@ -4441,8 +4491,9 @@ impl Editor {
                 }
             }
             DragMode::Resize if item.stretches() => {
-                item.w = (w0 + dx).max(4.);
-                item.h = (h0 + dy).max(4.);
+                let (min_w, min_h) = if item.is_signature_field() { (36., 18.) } else { (4., 4.) };
+                item.w = (w0 + dx).max(min_w);
+                item.h = (h0 + dy).max(min_h);
                 if let Some(g) = self.page_geom(item.page) {
                     item.w = item.w.min(g.width - item.x);
                     item.h = item.h.min(g.height - item.y);
@@ -4495,7 +4546,12 @@ impl Editor {
             cx.notify();
         }
         if let Some(drag) = self.drag.take() {
-            let drawn = self.items.iter().find(|i| i.id == drag.id).filter(|i| drag.mode.draws() && !i.is_redaction()).map(|i| (i.w, i.h));
+            let drawn = self
+                .items
+                .iter()
+                .find(|i| i.id == drag.id)
+                .filter(|i| drag.mode.draws() && !i.is_redaction() && !i.is_signature_field())
+                .map(|i| (i.w, i.h));
             if let Some((w, h)) = drawn {
                 let reaches = |far: f32| drag.points.iter().any(|p| (p.0 - drag.points[0].0).hypot(p.1 - drag.points[0].1) >= far);
                 // Nothing was drawn (a click, or a twitch): no item, and nothing to undo.
@@ -4517,8 +4573,13 @@ impl Editor {
                 // places a default-sized box instead.
                 let (x0, y0, _, _) = drag.start;
                 if let Some(mut item) = self.items.iter().find(|i| i.id == drag.id).cloned() {
-                    if item.w < 4. || item.h < 4. {
-                        let (w, h) = DEFAULT_REDACTION;
+                    let (min, default) = if item.is_signature_field() {
+                        (12., DEFAULT_SIGNATURE_FIELD)
+                    } else {
+                        (4., DEFAULT_REDACTION)
+                    };
+                    if item.w < min || item.h < min {
+                        let (w, h) = default;
                         (item.x, item.y, item.w, item.h) = (x0 - w / 2., y0 - h / 2., w, h);
                         self.clamp_item(&mut item);
                         if let Some(slot) = self.item_mut(drag.id) {
@@ -4715,10 +4776,12 @@ impl Editor {
             return;
         }
 
-        if self.editing.is_some() {
+        if let Some(id) = self.editing {
+            let is_text = self.items.iter().any(|i| i.id == id && i.is_text());
             match ks.key.as_str() {
                 "escape" => self.finish_editing(cx),
-                "enter" => self.edit_text(cx, |t| t.push('\n')),
+                "enter" if is_text => self.edit_text(cx, |t| t.push('\n')),
+                "enter" => self.finish_editing(cx),
                 "tab" => {}
                 // Typed characters arrive through the input handler (see `input.rs`).
                 _ => return,
@@ -5446,7 +5509,7 @@ impl Editor {
     /// The "Fill in" tool list: click a tool then the page, or drag it onto the page.
     fn render_fill_section(&self, cx: &mut Context<Self>) -> AnyElement {
         let mut rows = Vec::new();
-        for tool in [Tool::Text, Tool::Date, Tool::Check] {
+        for tool in [Tool::Text, Tool::Date, Tool::Check, Tool::SignatureField] {
             rows.push(self.render_tool_row(tool, cx));
         }
         Self::sidebar_section("Fill in", rows)
@@ -5648,6 +5711,7 @@ impl Editor {
             let sublabel: SharedString = match tool {
                 Tool::Date => self.settings.today().into(),
                 Tool::Text => "Type anywhere on the page".into(),
+                Tool::SignatureField => "Box for a digital signature".into(),
                 Tool::Redact => "Cover & remove for good".into(),
                 Tool::Highlight => "Drag over text".into(),
                 Tool::Pen => "Write or draw freehand".into(),
@@ -5659,6 +5723,7 @@ impl Editor {
                 Tool::Text => "fill-Text",
                 Tool::Date => "fill-Date",
                 Tool::Check => "fill-Checkmark",
+                Tool::SignatureField => "fill-SignatureField",
                 Tool::Redact => "protect-Redact",
                 Tool::Select => "fill-Select",
                 Tool::Highlight => "annotate-Highlight",
@@ -5993,6 +6058,56 @@ impl Editor {
                 .h(px(item.h * z))
                 .object_fit(ObjectFit::Fill)
                 .into_any_element(),
+            ItemKind::SignatureField { label } => {
+                let display_size = (10. * z).min(item.h * z * 0.42).max(7.);
+                let lh = px(display_size * LINE_HEIGHT);
+                let marked = if editing { self.marked_range(label) } else { None };
+                let (before, composing, after) = match &marked {
+                    Some(m) if !m.is_empty() => (label[..m.start].to_owned(), label[m.start..m.end].to_owned(), label[m.end..].to_owned()),
+                    _ => (label.clone(), String::new(), String::new()),
+                };
+                let empty = label.trim().is_empty();
+                let show_icon = item.w * z >= 72. && item.h * z >= 22.;
+                let caret = editing.then(|| ui::caret(lh).relative().child(self.input_anchor(cx)));
+                div()
+                    .w(px(item.w * z))
+                    .h(px(item.h * z))
+                    .px_1p5()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .gap_1()
+                    .overflow_hidden()
+                    .rounded(px(2.))
+                    .bg(rgba(0x2e64cc14))
+                    .border_1()
+                    .border_dashed()
+                    .border_color(rgba(0x2e64ccaa))
+                    .when(show_icon, |d| {
+                        d.child(ui::icon("signature", rgb(0x2e59a6)).size(px((display_size * 1.25).clamp(10., 16.))).flex_none())
+                    })
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .font_family(TEXT_FONT)
+                            .text_size(px(display_size))
+                            .line_height(lh)
+                            .text_color(rgb(0x2e59a6))
+                            .whitespace_nowrap()
+                            .when(empty && !editing, |d| d.child("Digital signature"))
+                            .when(empty && editing, |d| d.child(div().text_color(rgba(0x2e59a680)).child("Label (optional)")))
+                            .when(!before.is_empty(), |d| d.child(before))
+                            .when(!composing.is_empty(), |d| {
+                                d.child(div().underline().text_decoration_color(ui::accent()).child(composing))
+                            })
+                            .when(!after.is_empty(), |d| d.child(after))
+                            .children(caret),
+                    )
+                    .into_any_element()
+            }
             // Semi-transparent while selected, so you can see what you're covering.
             ItemKind::Redact { fill } => div()
                 .w(px(item.w * z))
@@ -6055,6 +6170,7 @@ impl Editor {
         };
 
         let is_text = item.is_text();
+        let is_sig_field = item.is_signature_field();
         let redact_fill = item.redaction();
         let multi_page = self.doc.as_ref().is_some_and(|d| d.page_count() > 1);
         // Show the HUD above the field, or below it when there's no room on the page.
@@ -6126,6 +6242,20 @@ impl Editor {
                     ui::hud_button(("larger", id as usize), "text-larger")
                         .tooltip(ui::tooltip("Larger text", None))
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.set_font_size(1., cx))),
+                )
+                .child(div().w(px(1.)).h(px(16.)).mx_0p5().bg(rgba(0xffffff26)))
+            })
+            .when(is_sig_field, |h| {
+                h.child(
+                    ui::hud_button(("sig-label", id as usize), "text")
+                        .tooltip(ui::tooltip("Edit label (or double-click)", None))
+                        .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                            this.selected = Some(id);
+                            this.editing = Some(id);
+                            this.typing_checkpointed = false;
+                            window.focus(&this.focus);
+                            cx.notify();
+                        })),
                 )
                 .child(div().w(px(1.)).h(px(16.)).mx_0p5().bg(rgba(0xffffff26)))
             })
@@ -7055,9 +7185,17 @@ impl Editor {
                 continue;
             }
             page_elements.extend(skipped.take().map(space));
-            // Redactions always cover the other fields (they do in the saved file, too).
+            // Redactions cover overlays; signature fields sit above everything (they do in the saved file, too).
             let mut on_page: Vec<&Item> = self.items.iter().filter(|i| i.page == index).collect();
-            on_page.sort_by_key(|i| i.is_redaction());
+            on_page.sort_by_key(|i| {
+                if i.is_signature_field() {
+                    2
+                } else if i.is_redaction() {
+                    1
+                } else {
+                    0
+                }
+            });
             let items: Vec<_> = on_page.into_iter().map(|item| self.render_item(item, cx)).collect();
             let widgets = self.render_widgets(source, cx);
             let cropping = self.crop.as_ref().filter(|crop| crop.page == index).map(|crop| self.render_crop(crop, geom, cx));
@@ -7150,6 +7288,7 @@ impl Editor {
             Tool::Text => Some(("text", "Click on the page to add a text box")),
             Tool::Date => Some(("calendar", "Click on the page to add today's date")),
             Tool::Check => Some(("check", "Click on the page to add a checkmark")),
+            Tool::SignatureField => Some(("signature-field", "Click or drag on the page to place a digital signature field")),
             Tool::Redact => Some(("redact", "Drag over anything to cover it in black or white. It's removed from the file when you save")),
             Tool::Highlight => Some(("highlight", "Drag over text to highlight it")),
             Tool::Pen => Some(("pen", "Draw on the page")),
@@ -10340,6 +10479,92 @@ mod tests {
         doc.save_to(&mut raw).unwrap();
         let raw = String::from_utf8_lossy(&raw);
         assert!(!raw.contains("Page 1 - Name:") && raw.contains("Page 2 - Name:"));
+    }
+
+    #[gpui::test]
+    fn signature_fields_are_placed_resized_labelled_and_saved(cx: &mut TestAppContext) {
+        let (editor, cx) = setup(cx);
+        let origin = page_origin(&editor, cx, 0);
+
+        // Drag to draw a custom-sized digital signature box.
+        editor.update(cx, |e, _| e.tool = Tool::SignatureField);
+        let (from, to) = (origin + point(px(100.), px(500.)), origin + point(px(300.), px(560.)));
+        cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::none());
+        editor.read_with(cx, |e, _| {
+            assert_eq!(e.items.len(), 1);
+            let s = &e.items[0];
+            assert!(s.is_signature_field());
+            assert_eq!((s.page, s.x, s.y, s.w, s.h), (0, 100., 500., 200., 60.));
+            assert_eq!(e.tool, Tool::Select);
+            assert_eq!(e.editing, None);
+            assert_eq!(e.history.len(), 1);
+        });
+
+        // A plain click places a default-sized box centred on the click.
+        editor.update(cx, |e, _| e.tool = Tool::SignatureField);
+        cx.simulate_click(origin + point(px(250.), px(300.)), Modifiers::none());
+        editor.read_with(cx, |e, _| {
+            let s = &e.items[1];
+            let (w, h) = DEFAULT_SIGNATURE_FIELD;
+            assert_eq!((s.x, s.y, s.w, s.h), (250. - w / 2., 300. - h / 2., w, h));
+        });
+        cx.simulate_keystrokes("secondary-z");
+        editor.read_with(cx, |e, _| assert_eq!(e.items.len(), 1));
+
+        // Double-click edits the label; Enter commits it, and clearing it keeps the box.
+        let id = editor.read_with(cx, |e, _| e.items[0].id);
+        let center = origin + point(px(200.), px(530.));
+        editor.update_in(cx, |e, window, cx| {
+            let dbl = MouseDownEvent { button: MouseButton::Left, position: center, modifiers: Modifiers::none(), click_count: 2, first_mouse: false };
+            e.item_mouse_down(id, DragMode::Move, &dbl, window, cx);
+        });
+        editor.read_with(cx, |e, _| assert_eq!(e.editing, Some(id)));
+        cx.simulate_keystrokes("shift-c l i e n t enter");
+        let label = |editor: &Entity<Editor>, cx: &mut VisualTestContext| {
+            editor.read_with(cx, |e, _| match &e.items[0].kind {
+                ItemKind::SignatureField { label } => label.clone(),
+                _ => panic!("expected signature field"),
+            })
+        };
+        assert_eq!(label(&editor, cx), "Client");
+        editor.read_with(cx, |e, _| assert_eq!(e.editing, None));
+
+        // Clearing the label does not delete the signature field.
+        editor.update_in(cx, |e, window, cx| {
+            let dbl = MouseDownEvent { button: MouseButton::Left, position: center, modifiers: Modifiers::none(), click_count: 2, first_mouse: false };
+            e.item_mouse_down(id, DragMode::Move, &dbl, window, cx);
+        });
+        cx.simulate_keystrokes("backspace backspace backspace backspace backspace backspace enter");
+        editor.read_with(cx, |e, _| assert_eq!(e.items.len(), 1));
+        assert_eq!(label(&editor, cx), "");
+        cx.simulate_keystrokes("secondary-z");
+        assert_eq!(label(&editor, cx), "Client");
+
+        // Signature fields resize freely (with a minimum usable size).
+        let corner = origin + point(px(300.), px(560.));
+        editor.update_in(cx, |e, window, cx| {
+            let down = MouseDownEvent { button: MouseButton::Left, position: corner, modifiers: Modifiers::none(), click_count: 1, first_mouse: false };
+            e.item_mouse_down(id, DragMode::Resize, &down, window, cx);
+        });
+        cx.simulate_mouse_move(corner + point(px(20.), px(-10.)), MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_up(corner + point(px(20.), px(-10.)), MouseButton::Left, Modifiers::none());
+        editor.read_with(cx, |e, _| assert_eq!((e.items[0].w, e.items[0].h), (220., 50.)));
+
+        // Saving produces a real /FT /Sig widget in /AcroForm.
+        let (bytes, pages, items, metrics) = editor.read_with(cx, |e, _| {
+            let d = e.doc.as_ref().unwrap();
+            (d.loaded.bytes.clone(), d.loaded.pages.clone(), e.items.clone(), e.metrics)
+        });
+        let out = crate::pdf::write(&bytes, &pages, &[0, 1], &items, None, metrics).unwrap();
+        let doc = lopdf::Document::load_mem(&out).unwrap();
+        let form = doc.get_dict_in_dict(doc.catalog().unwrap(), b"AcroForm").unwrap();
+        let fields = form.get(b"Fields").unwrap().as_array().unwrap();
+        assert_eq!(fields.len(), 1);
+        let sig = doc.get_dictionary(fields[0].as_reference().unwrap()).unwrap();
+        assert_eq!(sig.get(b"FT").unwrap().as_name().unwrap(), b"Sig");
+        assert_eq!(lopdf::decode_text_string(sig.get(b"T").unwrap()).unwrap(), "Client");
     }
 
     #[gpui::test]

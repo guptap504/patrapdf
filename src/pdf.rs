@@ -10,7 +10,7 @@ use hayro::hayro_interpret::font::{FallbackFontQuery, FontQuery};
 use hayro::hayro_interpret::hayro_cmap::CidFamily;
 use hayro::hayro_interpret::util::TransformExt;
 use hayro::hayro_syntax::{DecryptionError, LoadPdfError, Pdf};
-use hayro::kurbo::Affine;
+use hayro::kurbo::{Affine, Point, Rect};
 use hayro::vello_cpu::color::palette::css::{TRANSPARENT, WHITE};
 use hayro::{PixmapSettings, RenderCache, RenderSettings};
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream, dictionary};
@@ -821,12 +821,13 @@ fn apply(mut doc: Document, source_pages: &[PageGeom], turns: &[u8], fixes: Opti
     let filled: Vec<_> = if values.len() == form.len() { forms::changed(form, values).collect() } else { Vec::new() };
     let redactions: Vec<(&Item, RedactFill)> =
         items.iter().filter(|i| i.w >= 1. && i.h >= 1.).filter_map(|i| Some((i, i.redaction()?))).collect();
-    let missing = write_overlays(&mut doc, pages, items, watermark, metrics, &filled)?;
+    let mut missing = write_overlays(&mut doc, pages, items, watermark, metrics, &filled)?;
     if !redactions.is_empty() {
         // Redacted pages become pictures of themselves as written so far.
         let written = save_document(&mut doc, None)?;
         redact(&mut doc, written, pages, &redactions)?;
     }
+    missing.extend(write_signature_fields(&mut doc, pages, items)?);
     Ok(Written { bytes: save_document(&mut doc, password)?, missing })
 }
 
@@ -909,6 +910,8 @@ fn write_overlays(
                 }
                 // Applied afterwards by `redact`, on top of everything else.
                 ItemKind::Redact { .. } => {}
+                // Added afterwards by `write_signature_fields`, so they survive redactions too.
+                ItemKind::SignatureField { .. } => {}
                 // Annotations are drawn in view space (y down), which `v` takes to the page's.
                 ItemKind::Highlight { color } => {
                     let state = *highlight_state.get_or_insert_with(|| doc.add_object(dictionary! { "Type" => "ExtGState", "BM" => "Multiply" }));
@@ -1653,6 +1656,305 @@ fn acroform_mut(doc: &mut Document) -> Option<&mut Dictionary> {
         Some(id) => doc.get_dictionary_mut(id).ok(),
         None => doc.catalog_mut().ok()?.get_mut(b"AcroForm").ok()?.as_dict_mut().ok(),
     }
+}
+
+// ---------------------------------------------------------------------------
+// Digital signature fields (/FT /Sig)
+// ---------------------------------------------------------------------------
+
+/// Add unsigned PDF signature form fields (`/FT /Sig`) so external signing
+/// apps (Adobe Acrobat, DSC token tools, eSign portals) can place a
+/// cryptographic digital signature into each box.
+fn write_signature_fields(doc: &mut Document, pages: &[PageGeom], items: &[Item]) -> Result<BTreeSet<char>> {
+    let sig_fields: Vec<(&Item, &str)> = items
+        .iter()
+        .filter(|i| i.w >= 1. && i.h >= 1. && i.page < pages.len())
+        .filter_map(|i| match &i.kind {
+            ItemKind::SignatureField { label } => Some((i, label.as_str())),
+            _ => None,
+        })
+        .collect();
+    if sig_fields.is_empty() {
+        return Ok(BTreeSet::new());
+    }
+
+    let page_ids: Vec<ObjectId> = doc.get_pages().into_values().collect();
+    if page_ids.len() != pages.len() {
+        bail!(
+            "page count mismatch between renderer ({}) and writer ({})",
+            pages.len(),
+            page_ids.len()
+        );
+    }
+
+    let mut used_names = existing_field_names(doc);
+    let mut fonts = Fonts::default();
+    let mut per_page: HashMap<ObjectId, Vec<Object>> = HashMap::new();
+    let mut new_fields: Vec<Object> = Vec::with_capacity(sig_fields.len());
+
+    for (item, label) in sig_fields {
+        let geom = &pages[item.page];
+        let page_id = page_ids[item.page];
+        let v = Affine::new(geom.view_to_user);
+        let rect = v.transform_rect_bbox(Rect::new(
+            item.x as f64,
+            item.y as f64,
+            (item.x + item.w) as f64,
+            (item.y + item.h) as f64,
+        ));
+        let rotation = widget_rotation(v);
+        let field_name = unique_sig_field_name(label, &mut used_names);
+        let display = if label.trim().is_empty() { "Digital signature" } else { label.trim() };
+
+        let appearance = signature_field_appearance(doc, item.w, item.h, rotation, display, &mut fonts);
+        let appearance_id = doc.add_object(appearance);
+
+        let mut mk = dictionary! {
+            "BC" => vec![Object::Real(0.18), Object::Real(0.39), Object::Real(0.80)],
+            "BG" => vec![Object::Real(0.953), Object::Real(0.969), Object::Real(0.996)],
+        };
+        if rotation != 0 {
+            mk.set("R", rotation as i64);
+        }
+        let widget = dictionary! {
+            "Type" => "Annot",
+            "Subtype" => "Widget",
+            "FT" => "Sig",
+            "T" => lopdf::text_string(&field_name),
+            "TU" => lopdf::text_string(display),
+            "Rect" => vec![
+                Object::Real(rect.x0 as f32),
+                Object::Real(rect.y0 as f32),
+                Object::Real(rect.x1 as f32),
+                Object::Real(rect.y1 as f32),
+            ],
+            "P" => page_id,
+            "F" => 4, // Print
+            "MK" => mk,
+            "BS" => dictionary! { "W" => 1, "S" => "D", "D" => vec![3.into(), 2.into()] },
+            "AP" => dictionary! { "N" => appearance_id },
+        };
+        let widget_id = doc.add_object(widget);
+        per_page.entry(page_id).or_default().push(Object::Reference(widget_id));
+        new_fields.push(Object::Reference(widget_id));
+    }
+
+    for (page_id, added) in per_page {
+        append_page_annotations(doc, page_id, added)?;
+    }
+    register_signature_fields(doc, new_fields)?;
+    fonts.finish(doc)
+}
+
+/// The counterclockwise widget rotation (`/MK /R`) that makes a field upright
+/// on a page whose displayed frame maps to PDF user space via `view_to_user`.
+fn widget_rotation(view_to_user: Affine) -> u16 {
+    let to_view = view_to_user.inverse();
+    for rot in [0u16, 90, 180, 270] {
+        let r = (rot as f64).to_radians();
+        let axis = to_view * Point::new(r.cos(), r.sin()) - to_view * Point::ZERO;
+        if axis.x > 0. && axis.y.abs() < axis.x * 1e-3 {
+            return rot;
+        }
+    }
+    0
+}
+
+/// Collect field `/T` names already present in `/AcroForm` so newly added
+/// signature fields never collide with existing ones.
+fn existing_field_names(doc: &Document) -> HashSet<String> {
+    fn walk(doc: &Document, id: ObjectId, seen: &mut HashSet<ObjectId>, names: &mut HashSet<String>, depth: usize) {
+        if depth > 32 || !seen.insert(id) {
+            return;
+        }
+        let Ok(dict) = doc.get_dictionary(id) else { return };
+        if let Ok(obj) = dict.get(b"T") {
+            if let Ok((_, s @ Object::String(..))) = doc.dereference(obj) {
+                if let Ok(name) = lopdf::decode_text_string(s) {
+                    names.insert(name);
+                }
+            }
+        }
+        if let Some(kids) = dict.get(b"Kids").ok().and_then(|k| array_of(doc, k)) {
+            for kid in kids {
+                if let Ok(kid_id) = kid.as_reference() {
+                    walk(doc, kid_id, seen, names, depth + 1);
+                }
+            }
+        }
+    }
+    let mut names = HashSet::new();
+    let Ok(form) = doc.catalog().and_then(|c| doc.get_dict_in_dict(c, b"AcroForm")) else {
+        return names;
+    };
+    let Some(fields) = form.get(b"Fields").ok().and_then(|f| array_of(doc, f)) else {
+        return names;
+    };
+    let mut seen = HashSet::new();
+    for root in fields {
+        if let Ok(id) = root.as_reference() {
+            walk(doc, id, &mut seen, &mut names, 0);
+        }
+    }
+    names
+}
+
+/// Pick a unique PDF partial field name (`/T`, no periods) from `label`.
+fn unique_sig_field_name(label: &str, used: &mut HashSet<String>) -> String {
+    let cleaned: String = label
+        .replace('.', " ")
+        .chars()
+        .filter(|c| !c.is_control())
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    let name = if cleaned.is_empty() {
+        (1usize..)
+            .map(|n| format!("Signature{n}"))
+            .find(|candidate| !used.contains(candidate))
+            .unwrap()
+    } else if !used.contains(&cleaned) {
+        cleaned
+    } else {
+        (2usize..)
+            .map(|n| format!("{cleaned} {n}"))
+            .find(|candidate| !used.contains(candidate))
+            .unwrap()
+    };
+    used.insert(name.clone());
+    name
+}
+
+/// Clean placeholder appearance (`/AP /N`) for an unsigned signature field;
+/// signing apps replace it with the verified DSC appearance once signed.
+fn signature_field_appearance(
+    doc: &mut Document,
+    w: f32,
+    h: f32,
+    rotation: u16,
+    label: &str,
+    fonts: &mut Fonts,
+) -> Stream {
+    let mut dict = dictionary! {
+        "Type" => "XObject",
+        "Subtype" => "Form",
+        "BBox" => vec![0.into(), 0.into(), Object::Real(w), Object::Real(h)],
+    };
+    let matrix = match rotation {
+        90 => Some([0, 1, -1, 0]),
+        180 => Some([-1, 0, 0, -1]),
+        270 => Some([0, -1, 1, 0]),
+        _ => None,
+    };
+    if let Some([a, b, c, d]) = matrix {
+        dict.set("Matrix", vec![a.into(), b.into(), c.into(), d.into(), 0.into(), 0.into()]);
+    }
+
+    let (wf, hf) = (w as f64, h as f64);
+    let mut ops = format!("0.953 0.969 0.996 rg 0 0 {} {} re f\n", num(wf), num(hf));
+    if wf > 1. && hf > 1. {
+        ops.push_str(&format!(
+            "0.18 0.39 0.80 RG 0.8 w [3 2] 0 d 0.5 0.5 {} {} re S\n",
+            num(wf - 1.),
+            num(hf - 1.)
+        ));
+    }
+
+    let mut resources = PageResources::default();
+    let line = fonts.line(label, false);
+    let em = line.width();
+    if em > 0. && wf > 6. && hf > 6. {
+        let max_w = (wf - 12.).max(6.);
+        let size = 10.0f64.min(hf * 0.42).min(max_w / em).max(5.) as f32;
+        let text_w = (em * size as f64) as f32;
+        let tx = ((w - text_w) / 2.).max(4.);
+        let ty = ((h - size * 0.72) / 2.).max(2.);
+        ops.push_str(&format!(
+            "q 2 2 {} {} re W n 0.18 0.35 0.65 rg BT\n",
+            num(wf - 4.),
+            num(hf - 4.)
+        ));
+        fonts.show(doc, &line, size, (tx, ty), &mut ops, &mut resources);
+        ops.push_str("ET Q\n");
+    }
+
+    let res = resources.merge_into(doc, Dictionary::new());
+    if !res.is_empty() {
+        dict.set("Resources", res);
+    }
+    let mut stream = Stream::new(dict, ops.into_bytes());
+    let _ = stream.compress();
+    stream
+}
+
+/// Append widget references to a page's `/Annots` array (direct, indirect or absent).
+fn append_page_annotations(doc: &mut Document, page_id: ObjectId, added: Vec<Object>) -> Result<()> {
+    let annots_ref = doc
+        .get_dictionary(page_id)?
+        .get(b"Annots")
+        .ok()
+        .and_then(|o| o.as_reference().ok());
+    if let Some(arr_id) = annots_ref {
+        if let Ok(Object::Array(arr)) = doc.get_object_mut(arr_id) {
+            arr.extend(added);
+            return Ok(());
+        }
+    }
+    let page = doc.get_dictionary_mut(page_id)?;
+    match page.get_mut(b"Annots") {
+        Ok(Object::Array(arr)) => arr.extend(added),
+        _ => page.set("Annots", added),
+    }
+    Ok(())
+}
+
+/// Add signature field references to `/AcroForm /Fields` (creating `/AcroForm`
+/// if needed) and set `/SigFlags` bit 1 (`SignaturesExist`) without setting
+/// `AppendOnly`.
+fn register_signature_fields(doc: &mut Document, added: Vec<Object>) -> Result<()> {
+    let catalog_id = doc.trailer.get(b"Root").and_then(Object::as_reference)?;
+    if acroform_mut(doc).is_none() {
+        let form_id = doc.add_object(dictionary! {
+            "Fields" => added,
+            "SigFlags" => 1,
+        });
+        doc.get_dictionary_mut(catalog_id)?.set("AcroForm", form_id);
+        return Ok(());
+    }
+
+    let fields_ref = acroform_mut(doc)
+        .and_then(|f| f.get(b"Fields").ok())
+        .and_then(|o| o.as_reference().ok());
+    let existing_flags = doc
+        .catalog()
+        .ok()
+        .and_then(|c| doc.get_dict_in_dict(c, b"AcroForm").ok())
+        .and_then(|f| f.get_deref(b"SigFlags", doc).ok())
+        .and_then(|o| o.as_i64().ok())
+        .unwrap_or(0);
+
+    let appended_indirect = if let Some(arr_id) = fields_ref {
+        if let Ok(Object::Array(arr)) = doc.get_object_mut(arr_id) {
+            arr.extend(added.clone());
+            true
+        } else {
+            false
+        }
+    } else {
+        false
+    };
+
+    if let Some(form) = acroform_mut(doc) {
+        if !appended_indirect {
+            match form.get_mut(b"Fields") {
+                Ok(Object::Array(arr)) => arr.extend(added),
+                _ => form.set("Fields", added),
+            }
+        }
+        form.set("SigFlags", existing_flags | 1);
+    }
+    Ok(())
 }
 
 /// Width of `text` at `size`, as the writer will draw it.
@@ -3295,5 +3597,102 @@ pub(crate) mod tests {
         let before = form.pages.clone();
         form.fix(with_fields, Fix { crop: None, look: Look::Gray });
         assert!(form.fixes.iter().all(Fix::is_none) && form.pages == before);
+    }
+
+    #[test]
+    fn digital_signature_fields_are_written_as_unsigned_sig_widgets() {
+        // 1. Plain PDF without /AcroForm: page 0 is upright, page 1 is rotated 90° and cropped.
+        let bytes = sample_pdf();
+        let loaded = load(bytes.clone()).unwrap();
+        let items = vec![
+            Item { id: 1, page: 0, x: 72., y: 600., w: 180., h: 50., kind: ItemKind::SignatureField { label: String::new() } },
+            Item { id: 2, page: 1, x: 100., y: 200., w: 160., h: 48., kind: ItemKind::SignatureField { label: String::new() } },
+            Item { id: 3, page: 0, x: 300., y: 600., w: 180., h: 50., kind: ItemKind::SignatureField { label: "Authorised.Signatory".into() } },
+            Item { id: 4, page: 0, x: 300., y: 520., w: 180., h: 50., kind: ItemKind::SignatureField { label: "Authorised.Signatory".into() } },
+        ];
+        let out = write(&bytes, &loaded.pages, &[0, 1], &items, None, TextMetrics::default()).unwrap();
+        let doc = Document::load_mem(&out).unwrap();
+
+        let catalog = doc.catalog().unwrap();
+        let form = doc.get_dict_in_dict(catalog, b"AcroForm").expect("/AcroForm created");
+        assert_eq!(form.get_deref(b"SigFlags", &doc).unwrap().as_i64().unwrap(), 1, "SignaturesExist without AppendOnly");
+        let fields = array_of(&doc, form.get(b"Fields").unwrap()).unwrap();
+        assert_eq!(fields.len(), 4);
+
+        let page_ids: Vec<ObjectId> = doc.get_pages().into_values().collect();
+        let mut names = Vec::new();
+        for (idx, field_ref) in fields.iter().enumerate() {
+            let wid = field_ref.as_reference().unwrap();
+            let w = doc.get_dictionary(wid).unwrap();
+            assert_eq!(w.get(b"Subtype").unwrap().as_name().unwrap(), b"Widget");
+            assert_eq!(w.get(b"FT").unwrap().as_name().unwrap(), b"Sig");
+            assert!(!w.has(b"V"), "unsigned field must not have /V");
+            assert_eq!(w.get(b"F").unwrap().as_i64().unwrap(), 4);
+            let expected_page = page_ids[items[idx].page];
+            assert_eq!(w.get(b"P").unwrap().as_reference().unwrap(), expected_page);
+            assert!(page_annotations(&doc, expected_page).contains(&wid));
+
+            let name = lopdf::decode_text_string(w.get(b"T").unwrap()).unwrap();
+            names.push(name);
+
+            // /Rect round-trips back to the exact view-space box.
+            let rect: Vec<f64> = w.get(b"Rect").unwrap().as_array().unwrap().iter().map(|o| o.as_float().unwrap() as f64).collect();
+            let to_view = Affine::new(loaded.pages[items[idx].page].view_to_user).inverse();
+            let view = to_view.transform_rect_bbox(Rect::new(rect[0], rect[1], rect[2], rect[3]));
+            assert!((view.x0 as f32 - items[idx].x).abs() < 0.05);
+            assert!((view.y0 as f32 - items[idx].y).abs() < 0.05);
+            assert!((view.width() as f32 - items[idx].w).abs() < 0.05);
+            assert!((view.height() as f32 - items[idx].h).abs() < 0.05);
+
+            // Rotated page 1 gets /MK /R = 90 so DSC stamps render upright.
+            let mk = w.get(b"MK").unwrap().as_dict().unwrap();
+            let rot = mk.get(b"R").and_then(Object::as_i64).unwrap_or(0);
+            assert_eq!(rot, if items[idx].page == 1 { 90 } else { 0 });
+
+            // Placeholder appearance stream exists and is a Form XObject.
+            let ap = w.get(b"AP").unwrap().as_dict().unwrap().get(b"N").unwrap().as_reference().unwrap();
+            let stream = doc.get_object(ap).unwrap().as_stream().unwrap();
+            assert_eq!(stream.dict.get(b"Subtype").unwrap().as_name().unwrap(), b"Form");
+        }
+        assert_eq!(names, ["Signature1", "Signature2", "Authorised Signatory", "Authorised Signatory 2"]);
+
+        // Rendered output visibly shows the blue-tinted signature placeholder on both pages.
+        let saved = load(out).unwrap();
+        let p0 = render_page(&saved.pdf, 0, 1.0).unwrap();
+        let blue_pixels = (600..650u32)
+            .flat_map(|y| (72..252u32).map(move |x| (x, y)))
+            .filter(|&(x, y)| {
+                let i = ((y * p0.width + x) * 4) as usize;
+                p0.bgra[i] > p0.bgra[i + 2] + 8
+            })
+            .count();
+        assert!(blue_pixels > 200, "expected visible placeholder appearance, found {blue_pixels} tinted pixels");
+
+        // 2. Existing AcroForm: keeps existing fields and avoids colliding with existing /T names.
+        let form_bytes = sample_form();
+        let form_loaded = load(form_bytes.clone()).unwrap();
+        let clash = [Item { id: 1, page: 0, x: 100., y: 500., w: 180., h: 50., kind: ItemKind::SignatureField { label: "name".into() } }];
+        let out = save(&form_bytes, &form_loaded.pages, &Edits { order: &[0, 1], items: &clash, form: &form_loaded.form, ..Edits::default() }).unwrap().bytes;
+        let doc = Document::load_mem(&out).unwrap();
+        let acro = doc.get_dict_in_dict(doc.catalog().unwrap(), b"AcroForm").unwrap();
+        let all_fields = array_of(&doc, acro.get(b"Fields").unwrap()).unwrap();
+        let last = doc.get_dictionary(all_fields.last().unwrap().as_reference().unwrap()).unwrap();
+        assert_eq!(last.get(b"FT").unwrap().as_name().unwrap(), b"Sig");
+        assert_eq!(lopdf::decode_text_string(last.get(b"T").unwrap()).unwrap(), "name 2");
+        assert_eq!(saved_values(&out).len(), form_loaded.form.len(), "existing form fields stay intact");
+
+        // 3. Redacted page: covered text is gone, but the /FT /Sig field survives on top.
+        let combo = vec![
+            Item { id: 1, page: 0, x: 60., y: 60., w: 300., h: 90., kind: ItemKind::Redact { fill: RedactFill::Black } },
+            Item { id: 2, page: 0, x: 72., y: 600., w: 180., h: 50., kind: ItemKind::SignatureField { label: "Signer".into() } },
+        ];
+        let out = write(&bytes, &loaded.pages, &[0, 1], &combo, None, TextMetrics::default()).unwrap();
+        let doc = Document::load_mem(&out).unwrap();
+        let page0 = doc.get_pages().into_values().next().unwrap();
+        let annots = page_annotations(&doc, page0);
+        assert_eq!(annots.len(), 1);
+        let sig_w = doc.get_dictionary(annots[0]).unwrap();
+        assert_eq!(sig_w.get(b"FT").unwrap().as_name().unwrap(), b"Sig");
+        assert_eq!(lopdf::decode_text_string(sig_w.get(b"T").unwrap()).unwrap(), "Signer");
     }
 }

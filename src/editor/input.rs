@@ -54,6 +54,7 @@ impl Editor {
             InputTarget::Find => self.find.as_ref().map(|find| find.query.clone()),
             InputTarget::Item(id) => self.items.iter().find(|i| i.id == id).and_then(|item| match &item.kind {
                 ItemKind::Text { text, .. } => Some(text.clone()),
+                ItemKind::SignatureField { label } => Some(label.clone()),
                 _ => None,
             }),
             // While the whole text is selected, the next input replaces it.
@@ -72,7 +73,14 @@ impl Editor {
             }
             Some(InputTarget::Field(index)) => self.type_into_field(index, text, cx),
             Some(InputTarget::Find) => self.set_find_query(text.replace('\n', " "), cx),
-            Some(InputTarget::Item(_)) => self.edit_text(cx, move |t| *t = text),
+            Some(InputTarget::Item(id)) => {
+                if self.items.iter().any(|i| i.id == id && i.is_signature_field()) {
+                    let line = text.replace('\n', " ");
+                    self.edit_signature_label(cx, move |l| *l = line);
+                } else {
+                    self.edit_text(cx, move |t| *t = text);
+                }
+            }
             Some(InputTarget::Watermark) => {
                 let line = text.replace('\n', " ");
                 self.edit_watermark_text(cx, move |t| *t = line);

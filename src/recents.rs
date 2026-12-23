@@ -90,6 +90,10 @@ pub enum SavedKind {
     Text { text: String, font_size: f32 },
     Image { path: PathBuf },
     Check,
+    SignatureField {
+        #[serde(default)]
+        label: String,
+    },
     Redact {
         /// Absent in entries saved before there was a choice (they were black).
         #[serde(default)]
@@ -213,6 +217,7 @@ pub fn record(
                     path: stored.entry(sig.path.as_path()).or_insert_with(|| store_asset(&sig.path).ok()).clone()?,
                 },
                 ItemKind::Check => SavedKind::Check,
+                ItemKind::SignatureField { label } => SavedKind::SignatureField { label: label.clone() },
                 ItemKind::Redact { fill } => SavedKind::Redact { fill: *fill },
                 ItemKind::Highlight { color } => SavedKind::Highlight { color: *color },
                 ItemKind::Outline { oval, color, width } => SavedKind::Outline { oval: *oval, color: *color, width: *width },
@@ -325,6 +330,7 @@ pub fn restore_items(entry: &RecentEntry, page_count: usize, mut next_id: impl F
                     ItemKind::Image { sig }
                 }
                 SavedKind::Check => ItemKind::Check,
+                SavedKind::SignatureField { label } => ItemKind::SignatureField { label: label.clone() },
                 SavedKind::Redact { fill } => ItemKind::Redact { fill: *fill },
                 SavedKind::Highlight { color } => ItemKind::Highlight { color: *color },
                 SavedKind::Outline { oval, color, width } => ItemKind::Outline { oval: *oval, color: *color, width: *width },
@@ -400,6 +406,7 @@ mod tests {
                 h: 20.,
                 kind: ItemKind::Stroke { points: [[0., 1.], [0.5, 0.], [1., 1.]].as_slice().into(), color: 0x1e4fd6, width: 1.5, arrow: true },
             },
+            Item { id: 8, page: 0, x: 20., y: 80., w: 180., h: 50., kind: ItemKind::SignatureField { label: "Authorised Signatory".into() } },
         ];
         let watermark = Watermark { text: "COPY".into(), ..Watermark::default() };
         let thumb = make_thumbnail(pdf::tests::sample_pdf()).expect("thumbnail");
@@ -426,10 +433,11 @@ mod tests {
             n
         });
         // The item on page 5 no longer fits a 2-page document.
-        assert_eq!(restored.len(), 6);
+        assert_eq!(restored.len(), 7);
         assert!(matches!(restored[3].kind, ItemKind::Highlight { color: 0x8ce99a }));
         assert!(matches!(restored[4].kind, ItemKind::Outline { oval: true, color: 0xe5484d, width } if width == 3.));
         assert!(matches!(&restored[5].kind, ItemKind::Stroke { points, arrow: true, .. } if **points == [[0., 1.], [0.5, 0.], [1., 1.]]));
+        assert!(matches!(&restored[6].kind, ItemKind::SignatureField { label } if label == "Authorised Signatory"));
         assert!(matches!(&restored[0].kind, ItemKind::Text { text, .. } if text == "Hi"));
         assert!(matches!(&restored[1].kind, ItemKind::Image { .. }));
         assert!(matches!(restored[2].kind, ItemKind::Redact { fill: RedactFill::White }));
